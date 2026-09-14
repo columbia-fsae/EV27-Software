@@ -2,6 +2,7 @@
 tire load (Fz = mass*g + aero downforce) against speed for each mass, alongside skidpad
 lap time vs. mass.
 """
+
 import sys
 from pathlib import Path
 
@@ -27,7 +28,7 @@ def build_car(mass: float) -> Car:
         tire=EV27.tire,
         drivetrain=Drivetrain(motor=EMRAX_208, ratio=4.3, efficiency=0.96, count=1),
         hv=HighVoltageSystem(vmax=255, vnom=216),
-        l=1.530,
+        l_base=1.530,
         battery=None,  # not needed for the skidpad's steady-state cornering speed
     )
 
@@ -57,8 +58,14 @@ def main():
     fig2, ax2 = plt.subplots(figsize=(8, 6))
     ax2.plot(MASS_VALUES, lap_times, "o-")
     for mass, lap_time in zip(MASS_VALUES, lap_times):
-        ax2.annotate(f"{lap_time:.3f}s", (mass, lap_time),
-                     textcoords="offset points", xytext=(0, 6), fontsize=7, ha="center")
+        ax2.annotate(
+            f"{lap_time:.3f}s",
+            (mass, lap_time),
+            textcoords="offset points",
+            xytext=(0, 6),
+            fontsize=7,
+            ha="center",
+        )
     ax2.set_xlabel("Car mass (kg)")
     ax2.set_ylabel("Skidpad lap time (s)")
     ax2.set_title("Skidpad Lap Time vs. Car Mass")
