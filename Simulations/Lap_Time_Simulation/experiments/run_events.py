@@ -2,7 +2,9 @@
 a single car, with the original script's plots and FSAE points calculation.
 """
 
+import copy
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -32,6 +34,18 @@ SOC_DERATE = 0.0
 TEMP_START = 30.0  # realistic pre-warmed/hot-day ambient, not the sim's cold-start 25 C default
 TEMP_END = 60.0
 TEMP_DERATE = 0.0
+# Tire grip correlation: scales the whole friction ellipse (1.0 = raw tire data). Tune
+# against logged accel/skidpad runs.
+GRIP_SCALE = 0.8
+# Spinning-drivetrain inertia, each about its own spin axis (kg*m^2) -- NOT the whole
+# car's yaw inertia (Izz), which a point-mass sim doesn't use.
+# - ROTOR_INERTIA: motor rotor, plus anything else already referred to the motor shaft;
+#   it is multiplied by ratio^2.
+# - WHEEL_INERTIA: all four wheel assemblies (wheel, tire, hub, brake disc) about the
+#   axles; not multiplied by the ratio.
+# Put each part in only one of the two.
+ROTOR_INERTIA = 0.023
+WHEEL_INERTIA = 0.088 * 2
 # Tuned via experiments/tune_ecms.py's staged sweep against build_ev27()'s 140s3p pack
 # and the current cell data -
 # - "nominal" (h=50 W/m2K): the thermal budget is lax enough that ECMS is effectively
@@ -82,18 +96,22 @@ temp_ref_fn = linear_temp_schedule(
 def build_ev27() -> Car:
     """The EV26B spec specific to point_mass_sim_final.m (differs from the other
     scripts' EV26B in mass, aero, gear ratio, HV window, and motor power cap)."""
-    motor = EMRAX_268
+    motor = replace(EMRAX_268, rotor_inertia=ROTOR_INERTIA)
+    # Copy so the grip scale doesn't leak into the shared EV27 tire object
+    tire = copy.copy(EV27.tire)
+    tire.grip_scale = GRIP_SCALE
     return Car(
         name="EV27 Events",
-        mass=200 + 60,
+        mass=211 + 60,
         cg=np.array([742.44, 0.0, 248.52]),
         aero=Aero(cda=1.7, cla=3.05),
-        tire=EV27.tire,
-        drivetrain=Drivetrain(motor=motor, ratio=4.3, efficiency=0.96, count=1),
+        tire=tire,
+        drivetrain=Drivetrain(motor=motor, ratio=3.58, efficiency=0.96, count=1),
         hv=HighVoltageSystem(vmax=255, vnom=216),
         l_base=1.530,
         # Fresh Battery per call
-        battery=Battery(series=116, parallel=3, cell_type="ampace_jp50"),
+        battery=Battery(series=144, parallel=3, cell_type="ampace_jp50"),
+        wheel_inertia=WHEEL_INERTIA,
     )
 
 

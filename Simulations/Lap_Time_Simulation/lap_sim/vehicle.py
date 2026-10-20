@@ -53,11 +53,24 @@ class Car:
     ecms: Optional["EcmsController"] = (
         None  # energy-pacing controller; only used if battery is also set
     )
+    # Combined moment of inertia (kg*m^2) of all four wheel assemblies (wheel, tire, hub,
+    # brake disc), about their spin axes
+    wheel_inertia: float = 0.0
 
     @property
     def cg_height_m(self) -> float:
         """CG height above ground, in meters (cg[2] is stored in mm)."""
         return self.cg[2] / 1000.0
+
+    @property
+    def rotating_mass(self) -> float:
+        """Equivalent translational mass (kg) of the spinning drivetrain: the motor
+        rotors (seen through the gear ratio) plus the wheels, J / r^2 referred to the
+        tire contact patch."""
+        dt = self.drivetrain
+        r = self.tire.radius
+        rotor = dt.count * dt.motor.rotor_inertia * dt.ratio**2
+        return (rotor + self.wheel_inertia) / r**2
 
     def replace(self, **changes) -> "Car":
         return replace(self, **changes)

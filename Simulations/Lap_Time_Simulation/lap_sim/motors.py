@@ -30,6 +30,10 @@ class Motor:
     # enters the force balance via `electrically_limited`).
     hard_power_limit: float
 
+    # Rotor moment of inertia (kg*m^2). The motor has to spin this up along with the car,
+    # which slows motor/power-limited acceleration (see `Car.rotating_mass`).
+    rotor_inertia: float = 0.0
+
     def max_torque(self, omega: np.ndarray) -> np.ndarray:
         """Max available torque (Nm) at motor angular speed(s) `omega` (rad/s)."""
         return np.interp(omega, self.torque_speed_w, self.torque_speed_m)
@@ -130,11 +134,11 @@ EMRAX_228 = Motor(
 EMRAX_268 = Motor(
     name="Emrax 268",
     max_rpm=4500,
-    torque_speed_w=_rpm(0, 2000, 4500, 4501),
-    torque_speed_m=np.array([500, 500, 450, 0], dtype=float),
+    torque_speed_w=_rpm(0, 600, 4000, 4250, 4500, 4750, 5000, 5500, 5501),
+    torque_speed_m=np.array([480, 500, 500, 475, 450, 425, 400, 360, 0], dtype=float),
     eff_speed=EMRAX_208.eff_speed * 4500 / 6000,
     eff_torque=EMRAX_208.eff_torque * 500 / 140,
-    eff_map = np.array(
+    eff_map=np.array(
         [
             [86.0, 87.6, 87.8, 87.4, 86.4, 86.0, 86.0],
             [87.0, 90.9, 92.1, 91.9, 91.1, 89.7, 87.6],

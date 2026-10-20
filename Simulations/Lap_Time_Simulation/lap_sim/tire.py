@@ -54,12 +54,16 @@ class Tire:
         rolling_resistance: float = 0.0,
         cache_path: str = None,
         envelope_bins: int = 80,
+        grip_scale: float = 1.0,
     ):
         self._type = type
         self._mu_x = mu_x
         self._mu_y = mu_y
         self._radius = radius
         self._rolling_resistance = rolling_resistance
+        # Uniform scale on the whole friction ellipse (fx and fy capacity alike), for
+        # correlating rig/TTC-derived grip to what the car actually sees on track.
+        self._grip_scale = grip_scale
 
         if type == TIRE_LOOKUP:
             if cache_path is None:
@@ -172,7 +176,23 @@ class Tire:
     def rolling_resistance(self, new_rolling_resistance: float):
         self._rolling_resistance = new_rolling_resistance
 
+    @property
+    def grip_scale(self):
+        return self._grip_scale
+
+    @grip_scale.setter
+    def grip_scale(self, new_grip_scale: float):
+        self._grip_scale = new_grip_scale
+
     def get_fx(self, fz: float, fy: float) -> float:
+        # Scaling the ellipse by s: the lateral demand uses up fy/s of the unscaled
+        # ellipse, and the longitudinal capacity left over scales by s.
+        s = self._grip_scale
+        if s == 1.0:
+            return self._get_fx_unscaled(fz, fy)
+        return s * self._get_fx_unscaled(fz, fy / s)
+
+    def _get_fx_unscaled(self, fz: float, fy: float) -> float:
         if self._type == TIRE_SIMPLE:
             lateral_fraction = min((fy / (fz * self._mu_y)) ** 2, 1.0)
             effective_mux = np.sqrt(1.0 - lateral_fraction) * self._mu_x

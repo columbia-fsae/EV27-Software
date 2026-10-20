@@ -46,6 +46,9 @@ def force_balance(
     battery,
     t: float = None,
     battery_power_override: float = None,
+    motor_efficiency_fn=None,
+    max_electrical_power=None,
+    rotating_mass=0.0,
 ):
     """Longitudinal brake/accel limits (m/s^2) at speed `v` and curvature `k`.
 
@@ -53,13 +56,13 @@ def force_balance(
     acceleration by whichever of (electrical power, battery power, weight-transfer-limited
     traction, motor torque curve) is most restrictive.
 
-    `power_limit` and the battery ceiling are both compared against wheel (tractive)
-    power. A battery-side (electrical) limit must be converted first: the regulatory one
-    via `Motor.electrically_limited` (callers then pass `power_limit=inf`), the
-    battery's own via `_wheel_power_from_electric`.
+    `power_limit` is compared against wheel (tractive) power. The battery ceiling,
+    `battery_power_override`, and `max_electrical_power` are electrical (battery-side)
+    powers: the lowest of them is converted to a tractive-accel cap through the
+    drivetrain efficiency and `motor_efficiency_fn` (only applied when that is given).
 
-    `battery_power_override`, when given, replaces `battery.available_power()` as the
-    battery's (wheel-equivalent) power ceiling for this call
+    `battery_power_override`, when given, further caps `battery.available_power()` as
+    the battery's electrical power ceiling for this call.
     """
     downforce = 0.5 * air_density * cla * v * v
     fz = GRAVITY * mass + downforce
@@ -71,13 +74,28 @@ def force_balance(
     brake = (-potential_fx - drag) / mass
 
     power_limited_accel = power_limit / mass / v if v > 0.0 else np.inf
-
+    """
     if battery is None:
         battery_limited_accel = np.inf
     elif battery_power_override is not None:
         battery_limited_accel = battery_power_override / mass / v if v > 0.0 else np.inf
     else:
         battery_limited_accel = battery.available_power() / mass / v if v > 0.0 else np.inf
+        battery_power_limit = np.inf if battery is None else battery.available_power()
+    """
+    battery_power_limit = np.inf if battery is None else battery.available_power()
+    if battery_power_override is not None:
+        battery_power_limit = min(
+            battery_power_limit,
+            max(0.0, battery_power_override),
+        )
+
+    electrical_power_limit = battery_power_limit
+    if max_electrical_power is not None:
+        electrical_power_limit = min(
+            electrical_power_limit,
+            max_electrical_power,
+        )
 
     # Linear load-transfer model -- only valid up to "all the load has transferred to
     # one axle" (weight_transfer -> 1). At high enough potential_fx (e.g. a lot of
@@ -92,11 +110,37 @@ def force_balance(
     omega = v / tire.radius * ratio
     max_torque = np.interp(omega, motor_w, motor_m)
     motor_limited_accel = max_torque * count * ratio * efficiency / tire.radius / mass
-
+    """
     accel_limit = min(
         power_limited_accel, traction_limited_accel, motor_limited_accel, battery_limited_accel
     )
     accel = accel_limit - drag / mass
+    return brake, accel
+    """
+    # Motor-side limits (torque curve, power caps), as motor-side force / mass
+    drive_limited_accel = min(power_limited_accel, motor_limited_accel)
+
+    if motor_efficiency_fn is not None:
+        drive_limited_accel = limit_tractive_accel_by_electrical_power(
+            v=v,
+            tractive_accel_max=drive_limited_accel,
+            max_electrical_power=electrical_power_limit,
+            mass=mass,
+            tire=tire,
+            ratio=ratio,
+            drivetrain_efficiency=efficiency,
+            motor_efficiency_fn=motor_efficiency_fn,
+        )
+
+    # The motor also has to spin up the rotor and wheels, so its force accelerates
+    # mass + rotating_mass. Tire grip only has to accelerate the body: the rotating parts
+    # are driven through the axle, not the contact patch. Braking is unaffected (the
+    # brakes absorb the rotating energy; the tire limit is the same).
+    accel = min(
+        traction_limited_accel - drag / mass,
+        (drive_limited_accel * mass - drag) / (mass + rotating_mass),
+    )
+
     return brake, accel
 
 
@@ -119,18 +163,18 @@ def corner_speed_limit(
     time_step=0.001,
     accel_tolerance=0.001 * GRAVITY,
     max_steps=100_000,
+    motor_efficiency_fn=None,
+    max_electrical_power=None,
+    rotating_mass=0.0,
 ):
-    """Steady-state cornering speed (m/s) for curvature `k`, found by time-marching.
+    """Find steady-state corner speed using a bracketed speed search.
 
-    `v0` seeds the search (0.0 is a cold start); passing an already-known nearby speed
-    lets this converge in a handful of steps instead of climbing all the way from a
-    stop. `max_steps` is a safety net so a non-converging case can't hang.
+    Instead of time-marching in 1 ms increments, find the speed at which
+    the longitudinal acceleration changes from positive to non-positive.
     """
-    v = v0
-    a = accel_tolerance + 1.0  # ensure at least one iteration
-    steps = 0
-    while abs(a) > accel_tolerance and steps < max_steps:
-        _, a = force_balance(
+
+    def acceleration_at(v):
+        _, accel = force_balance(
             v,
             k,
             mass,
@@ -147,10 +191,44 @@ def corner_speed_limit(
             motor.torque_speed_w,
             motor.torque_speed_m,
             battery,
+            motor_efficiency_fn=motor_efficiency_fn,
+            max_electrical_power=max_electrical_power,
+            rotating_mass=rotating_mass,
         )
-        v = v + a * time_step
-        steps += 1
-    return v
+        return accel
+
+    # If the car cannot accelerate from rest at this curvature,
+    # there is no positive steady-state corner speed.
+    if acceleration_at(0.0) <= 0.0:
+        return 0.0
+
+    # Find an upper speed where acceleration is non-positive.
+    lo = 0.0
+    hi = max(5.0, v0 * 1.2)
+
+    while acceleration_at(hi) > 0.0:
+        hi *= 1.5
+
+        if hi > 200.0:
+            raise RuntimeError(
+                f"Could not bracket corner speed for curvature {k}. "
+                f"Acceleration remains positive at {hi / 1.5:.1f} m/s."
+            )
+
+    # Bisect the speed interval.
+    for _ in range(50):
+        mid = 0.5 * (lo + hi)
+        accel = acceleration_at(mid)
+
+        if accel > 0.0:
+            lo = mid
+        else:
+            hi = mid
+
+        if hi - lo < 1e-3:
+            break
+
+    return 0.5 * (lo + hi)
 
 
 def _march(
@@ -176,6 +254,9 @@ def _march(
     motor_w,
     motor_m,
     battery,
+    motor_efficiency_fn=None,
+    max_electrical_power=None,
+    rotating_mass=0.0,
 ):
     """Forward (accel) or backward (brake) march from `start_idx`, until the profile
     rejoins `limits_snapshot`. Returns a full-length array equal to `limits_snapshot`
@@ -208,6 +289,9 @@ def _march(
             motor_m,
             battery,
             t,
+            motor_efficiency_fn=motor_efficiency_fn,
+            max_electrical_power=max_electrical_power,
+            rotating_mass=rotating_mass,
         )
         a = accel if direction > 0 else brake
         v_sq = v * v + 2.0 * a * step
@@ -236,6 +320,8 @@ def trace_speed_profile(
     count,
     efficiency,
     motor,
+    max_electrical_power=None,
+    rotating_mass=0.0,
 ):
     """The feasible speed trace around one lap, battery-blind (no `battery` param at
     all
@@ -278,6 +364,9 @@ def trace_speed_profile(
                 motor.torque_speed_w,
                 motor.torque_speed_m,
                 None,
+                motor_efficiency_fn=motor.efficiency,
+                max_electrical_power=max_electrical_power,
+                rotating_mass=rotating_mass,
             )
             vv = np.minimum(vv, profile)
         elif point_limit[p] > point_limit[i]:
@@ -304,6 +393,9 @@ def trace_speed_profile(
                 motor.torque_speed_w,
                 motor.torque_speed_m,
                 None,
+                motor_efficiency_fn=motor.efficiency,
+                max_electrical_power=max_electrical_power,
+                rotating_mass=rotating_mass,
             )
             vv = np.minimum(vv, profile)
     return vv
@@ -327,6 +419,8 @@ def battery_forward_pass(
     motor,
     battery,
     ecms=None,
+    max_electrical_power=None,
+    rotating_mass=0.0,
 ):
     """Overlay battery-limited acceleration onto an already-resolved, battery-blind
     speed trace `vv_base` (no regen, braking never depends on the battery, so
@@ -361,7 +455,7 @@ def battery_forward_pass(
             dt_i = dx / vv_base[i] if vv_base[i] > 0.0 else np.inf
             accel_request = (vv_base[i] ** 2 - vv_base[p] ** 2) / (2.0 * dx)
             f_drag_i = 0.5 * air_density * cda * vv_base[i] ** 2
-            f_tract_request = accel_request * mass + f_drag_i
+            f_tract_request = accel_request * (mass + rotating_mass) + f_drag_i
             if f_tract_request > 0.0:
                 t_request = f_tract_request * tire.radius / ratio / efficiency / count
                 w_request = vv_base[i] / tire.radius * ratio
@@ -381,10 +475,9 @@ def battery_forward_pass(
             battery_power = i_ecms * battery.voltage
         else:
             battery_power = battery.available_power()
-        # force_balance compares this against wheel power, so convert from battery side
-        battery_power_override = _wheel_power_from_electric(
-            battery_power, vv[p], efficiency, count, ratio, tire, motor
-        )
+        # force_balance treats the override as an electrical (battery-side) limit and
+        # applies the drivetrain/motor efficiencies itself, so pass it through as-is
+        battery_power_override = battery_power
 
         _, accel = force_balance(
             vv[p],
@@ -404,13 +497,29 @@ def battery_forward_pass(
             motor.torque_speed_m,
             battery,
             battery_power_override=battery_power_override,
+            motor_efficiency_fn=motor.efficiency,
+            max_electrical_power=max_electrical_power,
+            rotating_mass=rotating_mass,
         )
         v_sq = vv[p] * vv[p] + 2.0 * accel * dx
         v_candidate = np.sqrt(v_sq) if v_sq > 0.0 else 0.0
         vv[i] = min(v_candidate, vv_base[i])
 
         batt_i[i] = step_battery(
-            battery, motor, vv, dx, mass, i, p, cda, air_density, efficiency, tire, ratio, count
+            battery,
+            motor,
+            vv,
+            dx,
+            mass,
+            i,
+            p,
+            cda,
+            air_density,
+            efficiency,
+            tire,
+            ratio,
+            count,
+            rotating_mass,
         )
         batt_v[i] = battery.voltage
         batt_soc[i] = battery.soc
@@ -446,13 +555,121 @@ def _wheel_power_from_electric(p_elec, v, efficiency, count, ratio, tire, motor,
     return p_elec * eta_min * efficiency
 
 
+# helper function to calculate electrical power for a give tractive acceleration
+# same equations as power_and_energy() function
+def electrical_power_for_tractive_accel(
+    v,
+    tractive_accel,
+    mass,
+    tire,
+    ratio,
+    drivetrain_efficiency,
+    motor_efficiency_fn,
+):
+    """Electrical input power required for a given tractive acceleration.
+
+    tractive_accel is wheel tractive force divided by mass.
+    It is NOT net vehicle acceleration after aerodynamic drag.
+    """
+
+    if v <= 0.0 or tractive_accel <= 0.0:
+        return 0.0
+
+    f_traction = mass * tractive_accel
+
+    omega = v / tire.radius * ratio
+    torque = f_traction * tire.radius / ratio / drivetrain_efficiency
+
+    eta_motor = float(motor_efficiency_fn(omega, torque))
+
+    if not np.isfinite(eta_motor) or eta_motor <= 0.0:
+        raise ValueError(f"Invalid motor efficiency: {eta_motor}")
+
+    p_wheel = f_traction * v
+
+    return p_wheel / drivetrain_efficiency / eta_motor
+
+
+# we can calculate power from acceleration but not really the other way round
+# best sol. is to use binary search to find the best acceleration that fits the 80kw limit
+
+
+def limit_tractive_accel_by_electrical_power(
+    v,
+    tractive_accel_max,
+    max_electrical_power,
+    mass,
+    tire,
+    ratio,
+    drivetrain_efficiency,
+    motor_efficiency_fn,
+):
+    if tractive_accel_max <= 0.0 or v <= 0.0:
+        return max(0.0, tractive_accel_max)
+
+    if not np.isfinite(max_electrical_power):
+        return tractive_accel_max
+
+    # Check whether the original maximum acceleration already satisfies
+    # the electrical power limit. Avoid binary search if it does.
+    p_max = electrical_power_for_tractive_accel(
+        v,
+        tractive_accel_max,
+        mass,
+        tire,
+        ratio,
+        drivetrain_efficiency,
+        motor_efficiency_fn,
+    )
+
+    if p_max <= max_electrical_power:
+        return tractive_accel_max
+
+    lo = 0.0
+    hi = tractive_accel_max
+
+    # 30 iterations are sufficient for a precise acceleration bound.
+    for _ in range(30):
+        mid = 0.5 * (lo + hi)
+
+        p_mid = electrical_power_for_tractive_accel(
+            v,
+            mid,
+            mass,
+            tire,
+            ratio,
+            drivetrain_efficiency,
+            motor_efficiency_fn,
+        )
+
+        if p_mid <= max_electrical_power:
+            lo = mid
+        else:
+            hi = mid
+
+    return lo
+
+
 def step_battery(
-    battery, motor, vv, dx, mass, i, p, cda, air_density, efficiency, tire, ratio, count
+    battery,
+    motor,
+    vv,
+    dx,
+    mass,
+    i,
+    p,
+    cda,
+    air_density,
+    efficiency,
+    tire,
+    ratio,
+    count,
+    rotating_mass=0.0,
 ):
     dt = dx / vv[i]
-    ax = (vv[i] - vv[p]) / dt
+    ax = (vv[i] ** 2 - vv[p] ** 2) / (2.0 * dx)
     f_drag = 0.5 * cda * air_density * vv[i] ** 2
-    f_tract = ax * mass + f_drag
+    f_tract = ax * (mass + rotating_mass) + f_drag
     power = f_tract * vv[i] if f_tract > 0.0 else 0.0
     power = power / efficiency
     tmotor = f_tract * tire.radius / ratio / efficiency / count if f_tract > 0.0 else 0.0
@@ -482,12 +699,15 @@ def power_and_energy(
     batt_soc,
     cell_T,
     batt_p_limit,
+    rotating_mass=0.0,
 ):
     """Per-point power/energy accounting for a finished speed trace `vv`.
 
     Returns a dict of per-point arrays plus lap-average figures. Vectorized (not
     JIT-compiled) since it is a single pass with no sequential dependency.
     """
+    # by the time this function is called, the lap is done and were just calculating the
+    # energy etc required for that
     dt = dx / vv
     tt = np.cumsum(dt)
 
@@ -501,7 +721,8 @@ def power_and_energy(
     ax[-1] = ax[-2]
     ay = vv**2 * curvature_by_point
 
-    f = mass * ax
+    # Includes spinning up the rotating parts, so ptraction/pmotor are motor-side power
+    f = (mass + rotating_mass) * ax
     drag = 0.5 * cda * air_density * vv**2
     pkinetic = -f * vv
     pdrag = -drag * vv
