@@ -21,26 +21,35 @@ it starts at t=0, coloured by the part of the file name before the first undersc
 
 The "fuse curve" mode plots blow time vs current on log-log axes, one point per run, grouped by the same
 name as overlay, and fits each group with a lumped thermal model of the fuse: I^2*R heating against
-cooling proportional to temperature rise, melting at a fixed temperature. In units of A^2 the fuse's
-thermal state u follows du/dt = (I(t)^2 - u) / tau and it blows when u reaches I_min^2. For a constant
-current that gives the curve
+cooling proportional to temperature rise, melting at a fixed temperature. The fuse's heat is split
+between up to MAX_TIME_CONSTANTS parts (e.g. the element, the body, the holder and cables), each with
+its own time constant tau_k and share a_k (the shares add to 1). In units of A^2 each part follows
+du_k/dt = (I(t)^2 - u_k) / tau_k, and the fuse blows when u = sum(a_k * u_k) reaches I_min^2. For a
+constant current I that gives the curve
 
-    t = tau * ln(I^2 / (I^2 - I_min^2))
+    I = I_min / sqrt(sum(a_k * (1 - exp(-t / tau_k))))
 
 which goes vertical at the minimum fusing current I_min and tends to I^2*t = constant at high current.
+With one time constant it is t = tau * ln(I^2 / (I^2 - I_min^2)).
 
-The fit uses each run's whole current trace, not one number per run, so runs where the current was
-changed part-way are handled. Each run is plotted at its equivalent current: the constant current that
-would leave the fuse in the same thermal state at the measured blow time. That is the RMS for runs much
-shorter than tau and weights the end of the run more for longer ones. Where it differs from the RMS by
-over 5%, a faint hollow marker shows the RMS. A point lies on its curve exactly when the model predicts
-that run's blow time. The curve is solid over the measured currents and dashed where it is extrapolated
-towards I_min. Groups with fewer than MIN_FIT_POINTS runs, or currents spanning less than MIN_FIT_SPAN,
+The fit simulates u over each run's whole current trace, so a ramp or a spike at the end of a run adds
+heat exactly as the model says it would, and every run counts equally. The model blows the fuse at the
+measured blow time when u reached I_min^2 at that moment, so the fit chooses the tau_k, a_k and I_min that
+make sqrt(u at the blow time) as close to I_min as possible for every run (least squares on its log).
+The misfit is therefore measured in current, not time: near I_min the curve is almost vertical, so a
+current error of a few percent can be a time error of several times, which would otherwise dominate.
+A model with k time constants has 2k parameters, so a group can only use k of them if it has at least
+2k + 1 runs. By default (--time-constants auto) each group gets the number, up to MAX_TIME_CONSTANTS,
+with the lowest BIC (Bayesian information criterion): an extra time constant is only kept when it
+improves the misfit by more than its two extra parameters would by chance. --time-constants N forces N
+wherever the group has enough runs.
+
+Each run is plotted at its equivalent current: the constant current that would leave the fuse in the same
+thermal state at the measured blow time. That is the RMS for runs much shorter than every tau_k and weights
+the end of the run (including any final spike) more for longer ones. A point's horizontal distance from
+its curve is exactly that run's misfit. The curve is solid over the measured currents and dashed where it
+is extrapolated. Groups with fewer than MIN_FIT_POINTS runs, or currents spanning less than MIN_FIT_SPAN,
 get no fit and are plotted at their RMS.
-
-The fit is robust (Cauchy loss on log blow time, scale OUTLIER_FACTOR), so a few runs that disagree with
-the rest of their group, such as runs stopped by hand, don't drag the curve away from the others. Runs
-more than OUTLIER_FACTOR off the fit are drawn as crosses and listed on the console.
 
 An optional blow-time limit discards longer runs in every mode: overview lists them with the reason in
 "error", detailed writes no file for them and overlay and fuse curve leave them out.
@@ -73,7 +82,8 @@ OUT_COLUMNS = ["path", "file", "blow_time_s", "rms_A", "error"]
 TRUNCATED_SUFFIX = "_truncated"
 MIN_FIT_SPAN = 1.2  # fuse curve mode: max/min RMS current a group needs before it gets a fit
 MIN_FIT_POINTS = 3  # fuse curve mode: runs a group needs before it gets a fit (the model has 2 parameters)
-OUTLIER_FACTOR = 1.5  # fuse curve mode: runs whose blow time is off the fit by more than this factor are outliers
+MAX_TIME_CONSTANTS = 3  # fuse curve mode: most thermal time constants in a group's model
+TAU_RANGE_S = (0.002, 1000.0)  # fuse curve mode: range searched for each time constant
 
 
 def first_event(t, i, threshold):
@@ -356,49 +366,141 @@ def plot_overlay(results, channel, output, show):
         plt.show()
 
 
-def thermal_time(current, tau, i_min):
-    return tau * np.log(current**2 / (current**2 - i_min**2))
-
-
-def equivalent_current(t, i, blow_time, tau):
-    """Constant current that leaves the fuse in the same thermal state at blow_time as the trace (t, i).
+def thermal_state(t, i, blow_time, tau):
+    """The model's u (A^2) at blow_time for the trace (t, i), starting from u = 0, for one time constant.
 
     Each sample holds until the next one (the last until blow_time), and du/dt = (I^2 - u) / tau is solved
-    exactly over each step from u = 0.
+    exactly over each step.
     """
     t = t - t[0]
     ends = np.append(t[1:], blow_time)
     weights = -np.expm1(-np.diff(np.append(t, blow_time)) / tau) * np.exp(-(blow_time - ends) / tau)
-    u = np.sum(i**2 * weights)
-    return np.sqrt(u / -np.expm1(-blow_time / tau))
+    return np.sum(i**2 * weights)
 
 
-def fit_thermal(traces, blow_times):
-    """Fits tau and I_min to a group of runs by a robust (Cauchy) fit on log(blow time).
+def heating_fraction(time, taus, shares):
+    """sum(a_k * (1 - exp(-t / tau_k))): the fraction of its final heat u a constant current reaches by t."""
+    time = np.asarray(time, dtype=float)[..., None]
+    return np.sum(shares * -np.expm1(-time / taus), axis=-1)
 
-    traces is a list of (t, i) arrays. For each tau on a grid, every run's equivalent current is computed and
-    I_min is searched below the lowest one. Returns (tau, i_min, equivalent currents, inlier log_rms_error,
-    pinned); pinned means I_min or tau sat at the edge of its search, i.e. the data don't locate it.
+
+def nelder_mead(f, x0, step, iterations=400):
+    """Minimises f from x0 with the Nelder-Mead simplex method (numpy only, so no scipy needed)."""
+    simplex = [np.asarray(x0, dtype=float)]
+    for k in range(len(x0)):
+        x = simplex[0].copy()
+        x[k] += step
+        simplex.append(x)
+    values = [f(x) for x in simplex]
+    for _ in range(iterations):
+        order = np.argsort(values)
+        simplex = [simplex[k] for k in order]
+        values = [values[k] for k in order]
+        centre = np.mean(simplex[:-1], axis=0)
+        reflected = centre + (centre - simplex[-1])
+        fr = f(reflected)
+        if fr < values[0]:
+            expanded = centre + 2 * (centre - simplex[-1])
+            fe = f(expanded)
+            simplex[-1], values[-1] = (expanded, fe) if fe < fr else (reflected, fr)
+        elif fr < values[-2]:
+            simplex[-1], values[-1] = reflected, fr
+        else:
+            contracted = centre + 0.5 * (simplex[-1] - centre)
+            fc = f(contracted)
+            if fc < values[-1]:
+                simplex[-1], values[-1] = contracted, fc
+            else:
+                simplex = [simplex[0] + 0.5 * (x - simplex[0]) for x in simplex]
+                values = [f(x) for x in simplex]
+    k = int(np.argmin(values))
+    return simplex[k], values[k]
+
+
+def thermal_table(traces, blow_times):
+    """log(u) of each run (rows) for single time constants on fit_thermal's log grid (columns)."""
+    taus = np.geomspace(TAU_RANGE_S[0], TAU_RANGE_S[1], 400)
+    return np.log([[thermal_state(t, i, bt, tau) for tau in taus] for (t, i), bt in zip(traces, blow_times)])
+
+
+def fit_thermal_best(traces, blow_times, requested):
+    """Fits 1..MAX_TIME_CONSTANTS time constants (or exactly `requested`, as far as the run count allows)
+    and keeps the fit with the lowest BIC. Returns fit_thermal's result plus a note on the choice.
     """
-    scale = np.log(OUTLIER_FACTOR)
-    y = np.log(blow_times)
-    taus = np.geomspace(0.05, 500, 121)
+    table = thermal_table(traces, blow_times)
+    n = len(blow_times)
+    allowed = max(1, min(MAX_TIME_CONSTANTS, (n - 1) // 2))
+    options = range(1, allowed + 1) if requested is None else [min(requested, allowed)]
     best = None
-    for tau in taus:
-        current = np.array([equivalent_current(t, i, bt, tau) for (t, i), bt in zip(traces, blow_times)])
-        i_mins = np.linspace(0.01, 0.999, 1000)[:, None] * current.min()
-        predicted = np.log(tau * np.log(current**2 / (current**2 - i_mins**2)))
-        costs = np.sum(np.log1p(((y - predicted) / scale) ** 2), axis=1)
-        k = int(np.argmin(costs))
-        if best is None or costs[k] < best[0]:
-            best = (costs[k], tau, i_mins[k, 0], current, k == len(i_mins) - 1, y - predicted[k])
-    _, tau, i_min, current, pinned, residual = best
-    inliers = np.abs(residual) <= scale
-    err = np.sqrt(np.mean(residual[inliers] ** 2)) if inliers.any() else float("nan")
-    return tau, i_min, current, err, pinned or tau in (taus[0], taus[-1])
+    for k in options:
+        fit = fit_thermal(traces, blow_times, k, table)
+        bic = n * np.log(max(np.mean(fit[4] ** 2), 1e-12)) + 2 * k * np.log(n)
+        if best is None or bic < best[0]:
+            best = (bic, k, fit)
+    _, k, fit = best
+    if requested is not None and k < requested:
+        note = f"{k} of {requested} requested: {n} runs"
+    elif requested is None and k < allowed:
+        note = f"BIC chose {k} of up to {allowed}"
+    elif requested is None and allowed < MAX_TIME_CONSTANTS:
+        note = f"at most {allowed}: {n} runs"
+    else:
+        note = ""
+    return fit, note
 
 
-def plot_fuse_curves(results, channel, output, show):
+def fit_thermal(traces, blow_times, n_taus, log_u_table=None):
+    """Fits n_taus time constants, their shares and I_min to a group of runs.
+
+    Least squares on each run's log(sqrt(u at blow time) / I_min). For given tau_k and a_k the best
+    log(I_min) is the mean of log(sqrt(u)), so only the tau_k and a_k are searched. Each run's single-tau
+    state u(tau) is tabulated on a fine log grid once and interpolated, which keeps the search fast.
+    Returns (taus, shares, i_min, equivalent currents, residuals, pinned); residuals are each run's
+    log(sqrt(u) / I_min), and pinned means a tau_k sits at the edge of TAU_RANGE_S.
+    """
+    grid = np.linspace(np.log(TAU_RANGE_S[0]), np.log(TAU_RANGE_S[1]), 400)
+    if log_u_table is None:
+        log_u_table = thermal_table(traces, blow_times)
+
+    def unpack(x):
+        log_taus = np.clip(x[:n_taus], grid[0], grid[-1])
+        logits = np.append(x[n_taus:], 0.0)
+        shares = np.exp(logits - logits.max())
+        return log_taus, shares / shares.sum()
+
+    def residuals(x):
+        log_taus, shares = unpack(x)
+        u = np.array([np.interp(log_taus, grid, row) for row in log_u_table])
+        log_i = 0.5 * np.log(np.exp(u) @ shares)
+        return log_i - log_i.mean()
+
+    def cost(x):
+        return np.sum(residuals(x) ** 2)
+
+    # Single tau: exact search over the grid. More: Nelder-Mead from many spread-out starts
+    if n_taus == 1:
+        x = np.array([grid[int(np.argmin([cost(np.array([g])) for g in grid]))]])
+    else:
+        rng = np.random.default_rng(0)
+        best = None
+        for _ in range(40):
+            start = np.append(np.sort(rng.uniform(grid[0], grid[-1], n_taus)), rng.normal(0, 1, n_taus - 1))
+            x, value = nelder_mead(cost, start, step=1.0)
+            if best is None or value < best[1]:
+                best = (x, value)
+        x = best[0]
+
+    log_taus, shares = unpack(x)
+    order = np.argsort(log_taus)
+    taus, shares = np.exp(log_taus[order]), shares[order]
+    u = np.array([np.exp(np.interp(log_taus, grid, row)) @ unpack(x)[1] for row in log_u_table])
+    i_min = np.exp(np.mean(0.5 * np.log(u)))
+    current = np.sqrt(u / heating_fraction(blow_times, taus, shares))
+    edge = np.any(np.abs(np.log(taus) - grid[0]) < 0.05) or np.any(np.abs(np.log(taus) - grid[-1]) < 0.05)
+    return taus, shares, i_min, current, 0.5 * np.log(u) - np.log(i_min), edge
+
+
+def plot_fuse_curves(results, channel, output, show, time_constants=None):
     import matplotlib
 
     if not show:
@@ -419,61 +521,56 @@ def plot_fuse_curves(results, channel, output, show):
     names = sorted(groups, key=natural_key)
     cmap = plt.get_cmap("tab10" if len(names) <= 10 else "tab20")
     fig, ax = plt.subplots(figsize=(10, 7))
-    print("Thermal model fits, t = tau * ln(I^2 / (I^2 - I_min^2)) at constant current:")
+    print("Thermal model fits, I = I_min / sqrt(sum(a_k * (1 - exp(-t / tau_k)))) at constant current;")
+    print("misfit = how far each run's equivalent current is from the curve at its blow time:")
     for k_color, name in enumerate(names):
-        color = cmap(k_color % cmap.N)
-        rms = np.array([g[0] for g in groups[name]])
+        # tab20 comes in light/dark pairs of one hue; take every other entry first so neighbours differ
+        color = cmap(k_color % cmap.N) if cmap.N == 10 else cmap((2 * k_color + (2 * k_color) // 20) % 20)
         time = np.array([g[1] for g in groups[name]])
-        current = rms
-        outlier = np.zeros(rms.size, dtype=bool)
+        current = np.array([g[0] for g in groups[name]])
         label = f"{name or '(no name)'}: {current.size} run(s)"
         if current.size >= MIN_FIT_POINTS and current.max() / current.min() >= MIN_FIT_SPAN:
-            tau, i_min, current, err, pinned = fit_thermal([g[2] for g in groups[name]], time)
-            measured = np.geomspace(current.min(), current.max(), 200)
-            ax.plot(measured, thermal_time(measured, tau, i_min), color=color, lw=1.5)
-            # Extrapolate towards the asymptote, stopping where it leaves the plotted time range
-            below = np.geomspace(i_min * 1.0005, current.min(), 400)
-            below_t = thermal_time(below, tau, i_min)
-            keep = below_t <= 10 * time.max()
-            ax.plot(below[keep], below_t[keep], color=color, lw=1, ls="--")
+            fit, choice = fit_thermal_best([g[2] for g in groups[name]], time, time_constants)
+            taus, shares, i_min, current, residual, pinned = fit
+            # Solid over the measured times and currents, dashed beyond them and on towards I_min
+            curve_t = np.geomspace(time.min() / 2, min(max(2 * time.max(), 4 * taus.max()), 1e4), 500)
+            curve_i = i_min / np.sqrt(heating_fraction(curve_t, taus, shares))
+            ax.plot(curve_i, curve_t, color=color, lw=1, ls="--")
+            measured = (curve_t >= time.min()) & (curve_t <= time.max())
+            measured &= (curve_i >= current.min()) & (curve_i <= current.max())
+            ax.plot(np.where(measured, curve_i, np.nan), curve_t, color=color, lw=1.5)
             label += f", I_min≈{i_min:.0f} A"
-            note = "  (I_min or tau at the edge of its search: not located by the data)" if pinned else ""
+            note = "  (a tau is at the edge of its search: not located by the data)" if pinned else ""
+            fewer = f" ({choice})" if choice else ""
+            worst = int(np.argmax(np.abs(residual)))
             print(
-                f"  {name:12s} n={current.size:2d}  I_min={i_min:6.1f} A  tau={tau:6.2f} s  "
-                f"typical error of non-outliers x{np.exp(err):.2f}{note}"
+                f"  {name:12s} n={current.size:2d}  I_min={i_min:6.1f} A  time constants{fewer}: "
+                + ", ".join(f"{tau:.3g} s ({100 * a:.0f}%)" for tau, a in zip(taus, shares))
             )
-            predicted = thermal_time(current, tau, i_min)
-            outlier = np.abs(np.log(predicted / time)) > np.log(OUTLIER_FACTOR)
-            for (run_rms, bt, _, run_name), i_eq, pred, out in zip(groups[name], current, predicted, outlier):
-                if out:
-                    print(
-                        f"      outlier {run_name}: {bt:.2f} s at I_eq {i_eq:.0f} A (RMS {run_rms:.0f} A), "
-                        f"fit predicts {pred:.2f} s"
-                    )
-            shifted = np.abs(current / rms - 1) > 0.05
-            ax.scatter(rms[shifted], time[shifted], s=22, facecolors="none", edgecolors=color, alpha=0.5, zorder=2)
-            for x0, x1, y in zip(rms[shifted], current[shifted], time[shifted]):
-                ax.plot([x0, x1], [y, y], color=color, lw=0.8, alpha=0.5)
+            print(
+                f"  {'':12s}       misfit typical {100 * np.sqrt(np.mean(residual**2)):.1f}%, largest "
+                f"{100 * np.expm1(residual[worst]):+.1f}% ({groups[name][worst][3]}){note}"
+            )
         else:
             label += ", no fit (RMS shown)"
             print(
                 f"  {name:12s} n={current.size:2d}  no fit: needs {MIN_FIT_POINTS}+ runs spanning x{MIN_FIT_SPAN:g} "
                 f"in current (has {current.min():.0f}-{current.max():.0f} A)"
             )
-        ax.scatter(current[~outlier], time[~outlier], color=color, s=28, zorder=3, label=label)
-        ax.scatter(current[outlier], time[outlier], color=color, s=40, marker="x", zorder=3)
+        ax.scatter(current, time, color=color, s=28, zorder=3, label=label)
 
     ax.set_xscale("log")
     ax.set_yscale("log")
     plain = FuncFormatter(lambda value, _: f"{value:g}")
+    # Label only the 2s, 3s and 5s between decades so the ticks don't run into each other
+    sparse = FuncFormatter(lambda value, _: f"{value:g}" if f"{value:.0e}"[0] in "235" else "")
     for axis in (ax.xaxis, ax.yaxis):
         axis.set_major_formatter(plain)
-        axis.set_minor_formatter(plain)
+        axis.set_minor_formatter(sparse)
     ax.set_title("Estimated fuse curves (first blow interval of each run)")
     ax.set_xlabel("Equivalent constant current (A)")
     ax.set_ylabel("Blow time (s)")
     ax.grid(True, which="both", alpha=0.3)
-    ax.scatter([], [], color="gray", marker="x", label=f"outlier: >x{OUTLIER_FACTOR:g} off its fit")
     ax.legend(title="Group", loc="upper right", fontsize=9)
     fig.tight_layout()
     if output is not None:
@@ -497,6 +594,12 @@ def main():
     parser.add_argument("--threshold", type=float, default=DEFAULT_THRESHOLD_A, help="current threshold in A (default 0.5)")
     parser.add_argument(
         "--max-blow-time", type=float, metavar="S", help="discard runs whose blow time is over S seconds (default: keep all)"
+    )
+    parser.add_argument(
+        "--time-constants",
+        choices=["auto"] + [str(k) for k in range(1, MAX_TIME_CONSTANTS + 1)],
+        default="auto",
+        help="fuse curve: thermal time constants per group (default auto: chosen by BIC)",
     )
     parser.add_argument("--channel", choices=["i1_A", "i2_A"], default="i1_A", help="current column to analyze (default i1_A)")
     args = parser.parse_args()
@@ -566,7 +669,8 @@ def main():
         if mode == "overlay":
             plot_overlay(results, args.channel, output, show=not args.no_show)
         else:
-            plot_fuse_curves(results, args.channel, output, show=not args.no_show)
+            time_constants = None if args.time_constants == "auto" else int(args.time_constants)
+            plot_fuse_curves(results, args.channel, output, show=not args.no_show, time_constants=time_constants)
         return
 
     folders = relative_folders([r[0] for r in results])
