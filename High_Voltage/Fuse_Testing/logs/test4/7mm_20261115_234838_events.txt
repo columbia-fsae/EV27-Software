@@ -1,0 +1,7 @@
+23:48:38.365  Logging to C:\Users\fordr\Documents\School\Clubs\FSAE\EV27-Software\High_Voltage\Fuse_Testing\logs\test4\7mm_20261115_234838.csv
+23:48:38.366  MCU: Restart requested by PC
+23:48:38.380  MCU: ADBMS2950B found (DEVID 0x06)
+23:48:38.516  MCU: I1ADC running continuously, I1CAL set
+23:48:38.517  Measurement started: shunt=50.000 uOhm, I1 sign=+1, I2 on, DEVID=0x06, I1CAL=1
+23:48:59.658  Run finished: 21351 samples, 0 frames lost on the link, 0 ADC conversions missed, 0 CRC errors
+MCU totals since boot: sent=4982764 missed=40 retries=3 pec_errors=366505 spi_errors=0 tx_dropped=0 reinit=162

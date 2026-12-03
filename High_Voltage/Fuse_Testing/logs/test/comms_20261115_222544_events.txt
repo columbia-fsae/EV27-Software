@@ -1,0 +1,29 @@
+22:25:44.084  Logging to C:\Users\fordr\Documents\School\Clubs\FSAE\EV27-Software\High_Voltage\Fuse_Testing\logs\test\comms_20261115_222544.csv
+22:25:44.461  MCU: WARNING: I1CAL not set after 400 ms; samples flagged UNCAL
+22:25:44.462  Measurement started: shunt=50.000 uOhm, I1 sign=+1, I2 on, DEVID=0xFF, I1CAL=0
+22:25:44.462  MCU: Restart requested by PC
+22:25:44.473  MCU: ERROR: RDSID failed (PEC/SPI). Check isoSPI wiring and 2950B power.
+22:25:44.883  MCU: WARNING: I1CAL not set after 400 ms; samples flagged UNCAL
+22:25:44.884  WARNING: firmware restarted the measurement mid-run
+22:25:44.897  Measurement started: shunt=50.000 uOhm, I1 sign=+1, I2 on, DEVID=0xFF, I1CAL=0
+22:25:45.060  MCU: ERROR: no new conversions for 2000 polls, re-initialising
+22:25:45.074  MCU: ERROR: RDSID failed (PEC/SPI). Check isoSPI wiring and 2950B power.
+22:25:45.484  MCU: WARNING: I1CAL not set after 400 ms; samples flagged UNCAL
+22:25:45.485  WARNING: firmware restarted the measurement mid-run
+22:25:45.485  Measurement started: shunt=50.000 uOhm, I1 sign=+1, I2 on, DEVID=0xFF, I1CAL=0
+22:25:45.661  MCU: ERROR: no new conversions for 2000 polls, re-initialising
+22:25:45.675  MCU: ERROR: RDSID failed (PEC/SPI). Check isoSPI wiring and 2950B power.
+22:25:46.086  MCU: WARNING: I1CAL not set after 400 ms; samples flagged UNCAL
+22:25:46.087  WARNING: firmware restarted the measurement mid-run
+22:25:46.087  Measurement started: shunt=50.000 uOhm, I1 sign=+1, I2 on, DEVID=0xFF, I1CAL=0
+22:25:46.262  MCU: ERROR: no new conversions for 2000 polls, re-initialising
+22:25:46.276  MCU: ERROR: RDSID failed (PEC/SPI). Check isoSPI wiring and 2950B power.
+22:25:46.689  MCU: WARNING: I1CAL not set after 400 ms; samples flagged UNCAL
+22:25:46.689  WARNING: firmware restarted the measurement mid-run
+22:25:46.689  Measurement started: shunt=50.000 uOhm, I1 sign=+1, I2 on, DEVID=0xFF, I1CAL=0
+22:25:46.863  MCU: ERROR: no new conversions for 2000 polls, re-initialising
+22:25:46.891  MCU: ERROR: RDSID failed (PEC/SPI). Check isoSPI wiring and 2950B power.
+22:25:47.288  MCU: WARNING: I1CAL not set after 400 ms; samples flagged UNCAL
+22:25:47.288  WARNING: firmware restarted the measurement mid-run
+22:25:47.288  Measurement started: shunt=50.000 uOhm, I1 sign=+1, I2 on, DEVID=0xFF, I1CAL=0
+22:25:47.342  Run finished: 0 samples, 0 frames lost on the link, 0 ADC conversions missed, 0 CRC errors

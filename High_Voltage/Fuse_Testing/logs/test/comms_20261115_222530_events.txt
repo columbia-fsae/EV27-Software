@@ -1,0 +1,28 @@
+22:25:30.206  Logging to C:\Users\fordr\Documents\School\Clubs\FSAE\EV27-Software\High_Voltage\Fuse_Testing\logs\test\comms_20261115_222530.csv
+22:25:30.208  MCU: Restart requested by PC
+22:25:30.222  MCU: ERROR: RDSID failed (PEC/SPI). Check isoSPI wiring and 2950B power.
+22:25:30.633  MCU: WARNING: I1CAL not set after 400 ms; samples flagged UNCAL
+22:25:30.636  Measurement started: shunt=50.000 uOhm, I1 sign=+1, I2 on, DEVID=0xFF, I1CAL=0
+22:25:30.810  MCU: ERROR: no new conversions for 2000 polls, re-initialising
+22:25:30.824  MCU: ERROR: RDSID failed (PEC/SPI). Check isoSPI wiring and 2950B power.
+22:25:31.338  MCU: WARNING: I1CAL not set after 400 ms; samples flagged UNCAL
+22:25:31.338  WARNING: firmware restarted the measurement mid-run
+22:25:31.338  Measurement started: shunt=50.000 uOhm, I1 sign=+1, I2 on, DEVID=0xFF, I1CAL=0
+22:25:31.410  MCU: ERROR: no new conversions for 2000 polls, re-initialising
+22:25:31.424  MCU: ERROR: RDSID failed (PEC/SPI). Check isoSPI wiring and 2950B power.
+22:25:31.835  MCU: WARNING: I1CAL not set after 400 ms; samples flagged UNCAL
+22:25:31.835  WARNING: firmware restarted the measurement mid-run
+22:25:31.836  Measurement started: shunt=50.000 uOhm, I1 sign=+1, I2 on, DEVID=0xFF, I1CAL=0
+22:25:32.013  MCU: ERROR: no new conversions for 2000 polls, re-initialising
+22:25:32.026  MCU: ERROR: RDSID failed (PEC/SPI). Check isoSPI wiring and 2950B power.
+22:25:32.442  MCU: WARNING: I1CAL not set after 400 ms; samples flagged UNCAL
+22:25:32.443  WARNING: firmware restarted the measurement mid-run
+22:25:32.443  Measurement started: shunt=50.000 uOhm, I1 sign=+1, I2 on, DEVID=0xFF, I1CAL=0
+22:25:32.612  MCU: ERROR: no new conversions for 2000 polls, re-initialising
+22:25:32.626  MCU: ERROR: RDSID failed (PEC/SPI). Check isoSPI wiring and 2950B power.
+22:25:33.037  MCU: WARNING: I1CAL not set after 400 ms; samples flagged UNCAL
+22:25:33.038  WARNING: firmware restarted the measurement mid-run
+22:25:33.038  Measurement started: shunt=50.000 uOhm, I1 sign=+1, I2 on, DEVID=0xFF, I1CAL=0
+22:25:33.213  MCU: ERROR: no new conversions for 2000 polls, re-initialising
+22:25:33.228  MCU: ERROR: RDSID failed (PEC/SPI). Check isoSPI wiring and 2950B power.
+22:25:33.415  Run finished: 0 samples, 0 frames lost on the link, 0 ADC conversions missed, 0 CRC errors
