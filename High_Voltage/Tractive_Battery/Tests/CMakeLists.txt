@@ -231,4 +231,10 @@ file(WRITE ${CMAKE_BINARY_DIR}/fw_src_dirs.txt "${fw_src_dirs}\n")
 # The race test fails until adc_data is read atomically (see the comment above
 # it), and how often it catches the race depends on timing.
 add_fw_test(adc_management OPT_IN race main_loop_never_reads_half_updated_adc_data)
-add_fw_test(bsm)
+add_fw_test(bsm SOURCES gpio_management)
+
+# These deterministic interleavings expose known failures with multiple writers.
+add_fw_test(bsm_rtos NO_DEFAULT_SOURCE SOURCES bsm gpio_management
+    OPT_IN bsm_rtos_race
+        shutdown_transition_keeps_its_timestamp_after_preemption
+        shutdown_outputs_survive_a_preempted_relay_write)

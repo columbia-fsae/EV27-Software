@@ -841,7 +841,7 @@ void Error_Handler(void) {
         }
     }
 
-    // Set the BSM stae to FAULT to get stuck there
+    // Set the BSM state to FAULT to get stuck there
     if (g_bsm_ptr != NULL) {
         g_bsm_ptr->state = FAULT;
     }
