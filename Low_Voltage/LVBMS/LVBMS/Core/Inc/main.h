@@ -57,6 +57,19 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define Wakeup_Pin            GPIO_PIN_0
+#define Wakeup_GPIO_Port      GPIOA
+#define Alert_Int_Pin         GPIO_PIN_1
+#define Alert_Int_GPIO_Port   GPIOA
+#define Alert_Int_EXTI_IRQn   EXTI1_IRQn
+#define NTC1_Pin              GPIO_PIN_0
+#define NTC1_GPIO_Port        GPIOB
+#define NTC2_Pin              GPIO_PIN_1
+#define NTC2_GPIO_Port        GPIOB
+#define CAN_Standby_Pin       GPIO_PIN_10
+#define CAN_Standby_GPIO_Port GPIOA
+#define nRST_Pin              GPIO_PIN_4
+#define nRST_GPIO_Port        GPIOB
 
 /* USER CODE BEGIN Private defines */
 

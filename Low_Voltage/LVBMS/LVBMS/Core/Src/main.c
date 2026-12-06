@@ -47,7 +47,11 @@ FDCAN_HandleTypeDef hfdcan1;
 I2C_HandleTypeDef hi2c1;
 
 /* USER CODE BEGIN PV */
-
+/* I2C bus scan results. Watch these in the debugger (Live Watch / Variables). */
+#define I2C_SCAN_MAX_FOUND 8
+volatile uint8_t i2c_found_addr[I2C_SCAN_MAX_FOUND]; /* 7-bit addresses that ACKed */
+volatile uint8_t i2c_found_count;                    /* how many devices ACKed */
+volatile uint32_t i2c_scan_runs;                     /* increments after every scan */
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -62,7 +66,26 @@ static void MX_I2C1_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+/* Ask every valid 7-bit address whether a device is there, and record the ones that ACK. */
+static void i2c_scan(void) {
+    uint8_t count = 0;
 
+    for (uint8_t addr = 0x08; addr <= 0x77; addr++) {
+        /* HAL wants the address shifted left by one (room for the read/write bit). */
+        if (HAL_I2C_IsDeviceReady(&hi2c1, (uint16_t)(addr << 1), 2, 10) == HAL_OK) {
+            if (count < I2C_SCAN_MAX_FOUND) {
+                i2c_found_addr[count] = addr;
+            }
+            count++;
+        }
+    }
+
+    for (uint8_t i = count; i < I2C_SCAN_MAX_FOUND; i++) {
+        i2c_found_addr[i] = 0;
+    }
+    i2c_found_count = count;
+    i2c_scan_runs++;
+}
 /* USER CODE END 0 */
 
 /**
@@ -97,8 +120,9 @@ int main(void) {
     MX_I2C1_Init();
     /* USER CODE BEGIN 2 */
     // One time setup
-    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0, 1);
-    /* USER CODE END 2 */
+    HAL_GPIO_WritePin(Wakeup_GPIO_Port, Wakeup_Pin, GPIO_PIN_SET);
+    HAL_Delay(100); /* give the BQ chip time to wake before talking to it */
+                    /* USER CODE END 2 */
 
     /* Infinite loop */
     /* USER CODE BEGIN WHILE */
@@ -106,6 +130,8 @@ int main(void) {
         /* USER CODE END WHILE */
 
         /* USER CODE BEGIN 3 */
+        i2c_scan();
+        HAL_Delay(1000);
     }
     /* USER CODE END 3 */
 }
@@ -304,23 +330,24 @@ static void MX_GPIO_Init(void) {
     __HAL_RCC_GPIOB_CLK_ENABLE();
 
     /*Configure GPIO pin Output Level */
-    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0 | GPIO_PIN_10, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOA, Wakeup_Pin | CAN_Standby_Pin, GPIO_PIN_RESET);
 
     /*Configure GPIO pin Output Level */
-    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_4, GPIO_PIN_SET);
+    // Make sure nRST is high by default
+    HAL_GPIO_WritePin(nRST_GPIO_Port, nRST_Pin, GPIO_PIN_SET);
 
-    /*Configure GPIO pins : PA0 PA10 */
-    GPIO_InitStruct.Pin = GPIO_PIN_0 | GPIO_PIN_10;
+    /*Configure GPIO pins : Wakeup_Pin CAN_Standby_Pin */
+    GPIO_InitStruct.Pin = Wakeup_Pin | CAN_Standby_Pin;
     GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
     HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
-    /*Configure GPIO pin : PA1 */
-    GPIO_InitStruct.Pin = GPIO_PIN_1;
+    /*Configure GPIO pin : Alert_Int_Pin */
+    GPIO_InitStruct.Pin = Alert_Int_Pin;
     GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
-    HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+    HAL_GPIO_Init(Alert_Int_GPIO_Port, &GPIO_InitStruct);
 
     /*Configure GPIO pin : PA13 */
     GPIO_InitStruct.Pin = GPIO_PIN_13;
@@ -330,12 +357,16 @@ static void MX_GPIO_Init(void) {
     GPIO_InitStruct.Alternate = GPIO_AF0_TRACE;
     HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
-    /*Configure GPIO pin : PB4 */
-    GPIO_InitStruct.Pin = GPIO_PIN_4;
+    /*Configure GPIO pin : nRST_Pin */
+    GPIO_InitStruct.Pin = nRST_Pin;
     GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
-    HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
+    HAL_GPIO_Init(nRST_GPIO_Port, &GPIO_InitStruct);
+
+    /* EXTI interrupt init*/
+    HAL_NVIC_SetPriority(Alert_Int_EXTI_IRQn, 0, 0);
+    HAL_NVIC_EnableIRQ(Alert_Int_EXTI_IRQn);
 
     /* USER CODE BEGIN MX_GPIO_Init_2 */
 

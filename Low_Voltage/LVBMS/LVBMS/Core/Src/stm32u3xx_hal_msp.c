@@ -105,7 +105,7 @@ void HAL_ADC_MspInit(ADC_HandleTypeDef* hadc) {
         PB0     ------> ADC1_IN13
         PB1     ------> ADC1_IN14
         */
-        GPIO_InitStruct.Pin = GPIO_PIN_0 | GPIO_PIN_1;
+        GPIO_InitStruct.Pin = NTC1_Pin | NTC2_Pin;
         GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
         GPIO_InitStruct.Pull = GPIO_NOPULL;
         HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
@@ -134,7 +134,7 @@ void HAL_ADC_MspDeInit(ADC_HandleTypeDef* hadc) {
         PB0     ------> ADC1_IN13
         PB1     ------> ADC1_IN14
         */
-        HAL_GPIO_DeInit(GPIOB, GPIO_PIN_0 | GPIO_PIN_1);
+        HAL_GPIO_DeInit(GPIOB, NTC1_Pin | NTC2_Pin);
 
         /* USER CODE BEGIN ADC1_MspDeInit 1 */
 
