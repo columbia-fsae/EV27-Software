@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from lap_sim import (
     ACCEL_EVENT,
-    EMRAX_268,
+    EMRAX_208,
     ENDURANCE_EVENT,
     EV27,
     FSAE_EV,
@@ -96,17 +96,17 @@ temp_ref_fn = linear_temp_schedule(
 def build_ev27() -> Car:
     """The EV26B spec specific to point_mass_sim_final.m (differs from the other
     scripts' EV26B in mass, aero, gear ratio, HV window, and motor power cap)."""
-    motor = replace(EMRAX_268, rotor_inertia=ROTOR_INERTIA)
+    motor = replace(EMRAX_208, rotor_inertia=ROTOR_INERTIA)
     # Copy so the grip scale doesn't leak into the shared EV27 tire object
     tire = copy.copy(EV27.tire)
     tire.grip_scale = GRIP_SCALE
     return Car(
         name="EV27 Events",
-        mass=211 + 60,
+        mass=200 + 60,
         cg=np.array([742.44, 0.0, 248.52]),
         aero=Aero(cda=1.7, cla=3.05),
         tire=tire,
-        drivetrain=Drivetrain(motor=motor, ratio=3.58, efficiency=0.96, count=1),
+        drivetrain=Drivetrain(motor=motor, ratio=4.3, efficiency=0.96, count=1),
         hv=HighVoltageSystem(vmax=255, vnom=216),
         l_base=1.530,
         # Fresh Battery per call
