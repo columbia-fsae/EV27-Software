@@ -1,0 +1,20 @@
+{
+    "cmake.sourceDirectory": [
+        "/mnt/c/Users/kenay/OneDrive/Desktop/EV27-Software/High_Voltage/Tractive_Battery",
+        "/mnt/c/Users/kenay/OneDrive/Desktop/EV27-Software/Low_Voltage/LVBMS/LVBMS"
+    ],
+    "C_Cpp.intelliSenseEngine": "disabled",
+    "cmake.cmakePath": "cube-cmake",
+    "cmake.configureArgs": [
+        "-DCMAKE_COMMAND=cube-cmake"
+    ],
+    "cmake.preferredGenerators": [
+        "Ninja"
+    ],
+    "stm32cube-ide-clangd.path": "cube",
+    "stm32cube-ide-clangd.arguments": [
+        "starm-clangd",
+        "--query-driver=${env:CUBE_BUNDLE_PATH}/gnu-tools-for-stm32/14.3.1+st.2/bin/arm-none-eabi-gcc*",
+        "--query-driver=${env:CUBE_BUNDLE_PATH}/gnu-tools-for-stm32/14.3.1+st.2/bin/arm-none-eabi-g++*"
+    ]
+}
