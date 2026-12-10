@@ -18,7 +18,7 @@ Checks: >
 
 # Lint our own headers, never STM32 HAL/CMSIS. Add new module folders
 # (e.g. Communications) to this regex as they are created.
-HeaderFilterRegex: '.*/LVBMS/LVBMS/(Core/Inc)/.*'
+HeaderFilterRegex: '.*/LVBMS/(Core/Inc)/.*'
 ExcludeHeaderFilterRegex: '.*/Drivers/.*'
 
 CheckOptions:

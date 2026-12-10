@@ -51,11 +51,11 @@ I2C_HandleTypeDef hi2c1;
 /* I2C bus scan results. Watch these in the debugger (Live Watch / Variables). */
 #define I2C_SCAN_MAX_FOUND 8
 
-/* BENCH TESTING ONLY. With no pack on the cell inputs the BQ reads a stack voltage near 0 V and
- * shuts itself down after 1 second (default threshold 6.00 V). 1 = switch that shutdown off
+/* BQ_BENCH_DISABLE_LOWV_SHUTDOWN. With no voltage on Cell 7, the BQ reads a stack voltage near 0 V
+ * and shuts itself down after 1 second (default threshold 6.00 V). 1 = switch that shutdown off
  * after every wake so the chip stays on. Set to 0 once a real pack is connected: the shutdown
  * protects the pack from being drained. */
-#define BQ_BENCH_DISABLE_LOWV_SHUTDOWN 1
+#define BQ_BENCH_DISABLE_LOWV_SHUTDOWN 0
 volatile uint8_t i2c_found_addr[I2C_SCAN_MAX_FOUND]; /* 7-bit addresses that ACKed */
 volatile uint8_t i2c_found_count;                    /* how many devices ACKed */
 volatile uint32_t i2c_scan_runs;                     /* increments after every scan */
