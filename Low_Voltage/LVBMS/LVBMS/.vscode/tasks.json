@@ -1,0 +1,13 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "LVBMS: Build Debug",
+            "type": "cmake",
+            "command": "build",
+            "targets": ["all"],
+            "group": "build",
+            "problemMatcher": ["$gcc"]
+        }
+    ]
+}

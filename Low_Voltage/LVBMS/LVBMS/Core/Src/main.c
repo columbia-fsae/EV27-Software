@@ -21,6 +21,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "bq769x2.h"
 
 /* USER CODE END Includes */
 
@@ -39,7 +40,7 @@
 
 /* USER CODE END PM */
 
-/* Private variables ---------------------------------------------------------*/
+/* Privates variables ---------------------------------------------------------*/
 ADC_HandleTypeDef hadc1;
 
 FDCAN_HandleTypeDef hfdcan1;
@@ -49,9 +50,28 @@ I2C_HandleTypeDef hi2c1;
 /* USER CODE BEGIN PV */
 /* I2C bus scan results. Watch these in the debugger (Live Watch / Variables). */
 #define I2C_SCAN_MAX_FOUND 8
+
+/* BENCH TESTING ONLY. With no pack on the cell inputs the BQ reads a stack voltage near 0 V and
+ * shuts itself down after 1 second (default threshold 6.00 V). 1 = switch that shutdown off
+ * after every wake so the chip stays on. Set to 0 once a real pack is connected: the shutdown
+ * protects the pack from being drained. */
+#define BQ_BENCH_DISABLE_LOWV_SHUTDOWN 1
 volatile uint8_t i2c_found_addr[I2C_SCAN_MAX_FOUND]; /* 7-bit addresses that ACKed */
 volatile uint8_t i2c_found_count;                    /* how many devices ACKed */
 volatile uint32_t i2c_scan_runs;                     /* increments after every scan */
+
+/* BQ769x2 readings. Watch these in the debugger too. */
+BQ769x2_Data bq;                        /* latest voltages, current, temperatures, status */
+uint16_t bq_device_number;              /* part number read from the chip */
+HAL_StatusTypeDef bq_status;            /* result of the last read: 0 = HAL_OK */
+HAL_StatusTypeDef bq_id_status;         /* result of the part number read at startup */
+uint32_t bq_i2c_error;                  /* HAL I2C error code of the last failed read */
+uint32_t bq_last_ok_ms;                 /* time since boot of the last good read, ms */
+HAL_StatusTypeDef bq_cfg_status;        /* result of the last low-voltage-shutdown disable */
+uint16_t bq_shutdown_stack_cv = 0xFFFF; /* threshold read back from the chip, 10 mV; 0 = off */
+volatile uint32_t bq_rewakes;           /* wake pulses sent after a failed read */
+volatile uint32_t bq_read_ok;           /* successful reads so far */
+volatile uint32_t bq_read_failed;       /* failed reads so far */
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -85,6 +105,19 @@ static void i2c_scan(void) {
     }
     i2c_found_count = count;
     i2c_scan_runs++;
+}
+
+/* Wake the BQ769x2 from SHUTDOWN. PA0 drives an NMOS that pulls the chip's TS2 pin to ground;
+ * a short low pulse on TS2 is the wake signal, then TS2 must be released again. */
+static void bq_wake_pulse(void) {
+    HAL_GPIO_WritePin(Wakeup_GPIO_Port, Wakeup_Pin, GPIO_PIN_SET);  // NMOS on: TS2 low
+    HAL_Delay(100);
+    HAL_GPIO_WritePin(Wakeup_GPIO_Port, Wakeup_Pin, GPIO_PIN_RESET);  // NMOS off: TS2 released
+    HAL_Delay(300);  // let the chip boot before talking to it
+
+#if BQ_BENCH_DISABLE_LOWV_SHUTDOWN
+    bq_cfg_status = BQ769x2_DisableLowVoltageShutdown(&bq_shutdown_stack_cv);
+#endif
 }
 /* USER CODE END 0 */
 
@@ -120,9 +153,11 @@ int main(void) {
     MX_I2C1_Init();
     /* USER CODE BEGIN 2 */
     // One time setup
-    HAL_GPIO_WritePin(Wakeup_GPIO_Port, Wakeup_Pin, GPIO_PIN_SET);
-    HAL_Delay(100); /* give the BQ chip time to wake before talking to it */
-                    /* USER CODE END 2 */
+    bq_wake_pulse();
+
+    i2c_scan();  // the BQ769x2 should show up at address 0x08
+    bq_id_status = BQ769x2_ReadDeviceNumber(&bq_device_number);
+    /* USER CODE END 2 */
 
     /* Infinite loop */
     /* USER CODE BEGIN WHILE */
@@ -130,7 +165,16 @@ int main(void) {
         /* USER CODE END WHILE */
 
         /* USER CODE BEGIN 3 */
-        i2c_scan();
+        bq_status = BQ769x2_ReadAll(&bq);
+        if (bq_status == HAL_OK) {
+            bq_read_ok++;
+            bq_last_ok_ms = HAL_GetTick();
+        } else {
+            bq_read_failed++;
+            bq_i2c_error = HAL_I2C_GetError(&hi2c1);
+            bq_wake_pulse();  // the chip may have shut down: try to wake it again
+            bq_rewakes++;
+        }
         HAL_Delay(1000);
     }
     /* USER CODE END 3 */
