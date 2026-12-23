@@ -1,0 +1,21 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "stlinkgdbtarget",
+            "request": "launch",
+            "name": "LVBMS: Debug (ST-Link)",
+            "origin": "snippet",
+            "deviceName": "STM32U375CET6Q",
+            "deviceCore": "Cortex-M33",
+            "cwd": "${workspaceFolder}/Low_Voltage/LVBMS/LVBMS",
+            "preLaunchTask": "LVBMS: Build Debug",
+            "runEntry": "main",
+            "imagesAndSymbols": [
+                {
+                    "imageFileName": "${workspaceFolder}/Low_Voltage/LVBMS/LVBMS/build/Debug/LVBMS.elf"
+                }
+            ]
+        }
+    ]
+}
