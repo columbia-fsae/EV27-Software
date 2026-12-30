@@ -86,15 +86,18 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef* hfdcan, uint32_t RxFifo0ITs)
                 break;
             case CAN_ID_INVERTER_CURRENT:
                 can_data.tractive_current =
-                    (float)((int16_t)((((uint16_t)RxData[7]) << 8) | ((uint16_t)RxData[6]))) * 0.1f;
+                    (float)((int16_t)((((uint16_t)RxData[7]) << 8) | ((uint16_t)RxData[6]))) *
+                    CAN_RX_INVERTER_CURRENT_SCALE;
                 break;
             case CAN_ID_INVERTER_VOLTAGE:
                 can_data.dc_bus_voltage =
-                    (float)((((uint16_t)RxData[1]) << 8) | ((uint16_t)RxData[0])) * 0.1f;
+                    (float)((((uint16_t)RxData[1]) << 8) | ((uint16_t)RxData[0])) *
+                    CAN_RX_INVERTER_VOLTAGE_SCALE;
                 break;
             case CAN_ID_ELCON_CURRENT:
                 can_data.tractive_current =
-                    (float)((int16_t)((((uint16_t)RxData[2]) << 8) | ((uint16_t)RxData[3]))) * 0.1f;
+                    (float)((int16_t)((((uint16_t)RxData[2]) << 8) | ((uint16_t)RxData[3]))) *
+                    CAN_RX_ELCON_CURRENT_SCALE;
                 break;
             default:
                 break;
@@ -243,7 +246,7 @@ void bms_can_data(SegmentData_t (*pack_data)[TOTAL_MODULES], uint8_t* bms_mod_co
         CAN_ID_BMS_INIT + ((*bms_segment_counter) * TOTAL_MODULES) + ((*bms_mod_counter + 1) / 4);
     local_msg.length = FDCAN_DLC_BYTES_8;
     // Voltage and Temperature Assignment
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < BMS_CAN_CELLS_PER_MSG; i++) {
         // Assign voltages and temperatures
         uint32_t temp_idx =
             cell_to_temp_index(*bms_mod_counter);  // Special conversion with offset num of temp

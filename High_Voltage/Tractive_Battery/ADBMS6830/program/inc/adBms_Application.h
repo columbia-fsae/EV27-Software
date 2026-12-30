@@ -24,6 +24,7 @@ and its licensor.
 
 #include <stdint.h>
 
+#include "adbms_config.h"
 #include "adbms_main.h"
 #include "common_types.h"
 #include "kalman_soc.h"

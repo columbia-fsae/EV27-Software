@@ -152,9 +152,6 @@ void reset_counter_init(void);
 extern uint32_t reset_counter;
 extern uint32_t reset_counter_magic;
 
-// Memory access reset counter upon reset of the system
-#define RESET_COUNTER_MAGIC 0xCAFEBABE
-
 extern ADC_HandleTypeDef hadc1;
 extern ADC_HandleTypeDef hadc2;
 extern DMA_HandleTypeDef hdma_adc1;

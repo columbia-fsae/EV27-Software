@@ -15,14 +15,19 @@
 
 void GPIO_Init(GPIO_Info_t* gpio_data) {
     gpio_data->ir_plus_aux =
-        IR_PLUS_AUX_INVERTING ^ (HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_2) == GPIO_PIN_SET);
+        IR_PLUS_AUX_INVERTING ^
+        (HAL_GPIO_ReadPin(GPIO_IR_PLUS_AUX_PORT, GPIO_IR_PLUS_AUX_PIN) == GPIO_PIN_SET);
     gpio_data->ir_minus_aux =
-        IR_MINUS_AUX_INVERTING ^ (HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_3) == GPIO_PIN_SET);
-    gpio_data->slow_CAN =
-        SLOW_CAN_INVERTING ^ (HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_6) == GPIO_PIN_SET);
-    gpio_data->sdc_ok = SDC_OK_INVERTING ^ (HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_5) == GPIO_PIN_SET);
-    gpio_data->mcu_mhs = MCU_MHS_INVERTING ^ (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_15) == GPIO_PIN_SET);
-    gpio_data->mcu_mls = MCU_MLS_INVERTING ^ (HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_7) == GPIO_PIN_SET);
+        IR_MINUS_AUX_INVERTING ^
+        (HAL_GPIO_ReadPin(GPIO_IR_MINUS_AUX_PORT, GPIO_IR_MINUS_AUX_PIN) == GPIO_PIN_SET);
+    gpio_data->slow_CAN = SLOW_CAN_INVERTING ^
+                          (HAL_GPIO_ReadPin(GPIO_SLOW_CAN_PORT, GPIO_SLOW_CAN_PIN) == GPIO_PIN_SET);
+    gpio_data->sdc_ok =
+        SDC_OK_INVERTING ^ (HAL_GPIO_ReadPin(GPIO_SDC_OK_PORT, GPIO_SDC_OK_PIN) == GPIO_PIN_SET);
+    gpio_data->mcu_mhs =
+        MCU_MHS_INVERTING ^ (HAL_GPIO_ReadPin(GPIO_MCU_MHS_PORT, GPIO_MCU_MHS_PIN) == GPIO_PIN_SET);
+    gpio_data->mcu_mls =
+        MCU_MLS_INVERTING ^ (HAL_GPIO_ReadPin(GPIO_MCU_MLS_PORT, GPIO_MCU_MLS_PIN) == GPIO_PIN_SET);
 }
 void GPIO_Read(GPIO_Info_t* gpio_data, Mutex_Struct_t* mutex_struct) {
     GPIO_Info_t local_gpio_info;

@@ -6,6 +6,7 @@
 #include "adBms_Application.h"
 #include "bsm.h"
 #include "common_types.h"
+#include "comms_config.h"
 #include "gpio_management.h"
 #include "main.h"
 

@@ -4,6 +4,7 @@
 #include <stdbool.h>
 
 #include "adc_management.h"
+#include "bsm_config.h"
 #include "common_types.h"
 #include "gpio_management.h"
 #include "main.h"

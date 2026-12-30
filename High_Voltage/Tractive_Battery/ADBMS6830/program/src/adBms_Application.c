@@ -84,59 +84,24 @@ uint32_t g_soc_update_counter[TOTAL_MODULES][CELLS_PER_MOD];
 static uint8_t comm_miss_count[TOTAL_MODULES] = {0};
 
 // Tables for SOC estimation, from HPPC testing
-static RC_LookupTable g_r_ct_lut = {
-    .temp_points = {25.0f, 26.0f},
-    .soc_points = {0.10f, 0.20f, 0.30f, 0.40f, 0.50f, 0.60f, 0.70f, 0.80f, 0.90f, 1.0f},
-    .values = {{0.0007293401782525250f, 0.0009074875325995350f, 0.00085638685177882f,
-                0.0012423409779717100f, 0.0011932057340083800f, 0.001315810325699840f,
-                0.0008616053304370760f, 0.0012148334716370600f, 0.0023088303124354100f,
-                0.004822437902900810f},
-               {0.0007293401782525250f, 0.0009074875325995350f, 0.00085638685177882f,
-                0.0012423409779717100f, 0.0011932057340083800f, 0.001315810325699840f,
-                0.0008616053304370760f, 0.0012148334716370600f, 0.0023088303124354100f,
-                0.004822437902900810f}}};
+static RC_LookupTable g_r_ct_lut = {.temp_points = RC_LUT_TEMP_POINTS,
+                                    .soc_points = RC_LUT_SOC_POINTS,
+                                    .values = RC_LUT_R_CT_VALUES};
 
-static RC_LookupTable g_c_ct_lut = {
-    .temp_points = {25.0f, 26.0f},
-    .soc_points = {0.10f, 0.20f, 0.30f, 0.40f, 0.50f, 0.60f, 0.70f, 0.80f, 0.90f, 1.0f},
-    .values = {{3426.8040222159100f, 4055.2212079149300f, 4828.111556415460f, 5634.523954468950f,
-                5866.549079080130f, 5319.9156924664600f, 7077.136410907460f, 5762.106628957510f,
-                3031.838226611050f, 1451.5479806985900f},
-               {3426.8040222159100f, 4055.2212079149300f, 4828.111556415460f, 5634.523954468950f,
-                5866.549079080130f, 5319.9156924664600f, 7077.136410907460f, 5762.106628957510f,
-                3031.838226611050f, 1451.5479806985900f}}};
+static RC_LookupTable g_c_ct_lut = {.temp_points = RC_LUT_TEMP_POINTS,
+                                    .soc_points = RC_LUT_SOC_POINTS,
+                                    .values = RC_LUT_C_CT_VALUES};
 
-static RC_LookupTable g_r_dif_lut = {
-    .temp_points = {25.0f, 26.0f},
-    .soc_points = {0.10f, 0.20f, 0.30f, 0.40f, 0.50f, 0.60f, 0.70f, 0.80f, 0.90f, 1.0f},
-    .values = {
-        {0.0018522507006706300f, 0.0023720948484197800f, 0.002067557002357570f,
-         0.00125871530333011f, 0.0014997750862781800f, 0.001823055274690330f, 0.001862907879059510f,
-         0.00126993563273167f, 0.002673415576968640f, 0.004061331586355210f},
-        {0.0018522507006706300f, 0.0023720948484197800f, 0.002067557002357570f,
-         0.00125871530333011f, 0.0014997750862781800f, 0.001823055274690330f, 0.001862907879059510f,
-         0.00126993563273167f, 0.002673415576968640f, 0.004061331586355210f}}};
+static RC_LookupTable g_r_dif_lut = {.temp_points = RC_LUT_TEMP_POINTS,
+                                     .soc_points = RC_LUT_SOC_POINTS,
+                                     .values = RC_LUT_R_DIF_VALUES};
 
-static RC_LookupTable g_c_dif_lut = {
-    .temp_points = {25.0f, 26.0f},
-    .soc_points = {0.10f, 0.20f, 0.30f, 0.40f, 0.50f, 0.60f, 0.70f, 0.80f, 0.90f, 1.0f},
-    .values = {{10829.999076136800f, 14390.588433361300f, 17705.78890692150f, 43171.568400062000f,
-                26935.39645917410f, 32112.190637379200f, 22994.811807973600f, 31368.700780914500f,
-                21714.92126684060f, 12507.460992043400f},
-               {10829.999076136800f, 14390.588433361300f, 17705.78890692150f, 43171.568400062000f,
-                26935.39645917410f, 32112.190637379200f, 22994.811807973600f, 31368.700780914500f,
-                21714.92126684060f, 12507.460992043400f}}};
+static RC_LookupTable g_c_dif_lut = {.temp_points = RC_LUT_TEMP_POINTS,
+                                     .soc_points = RC_LUT_SOC_POINTS,
+                                     .values = RC_LUT_C_DIF_VALUES};
 
 static RC_LookupTable g_r0_lut = {
-    .temp_points = {25.0f, 26.0f},
-    .soc_points = {0.10f, 0.20f, 0.30f, 0.40f, 0.50f, 0.60f, 0.70f, 0.80f, 0.90f, 1.0f},
-    .values = {
-        {0.005309061985376070f, 0.005045924714300260f, 0.004985194918799730f, 0.005032740842521390f,
-         0.005065978524900830f, 0.00499394960654918f, 0.005033886178286290f, 0.005035637273081450f,
-         0.005094409985592770f, 0.0060653011513259000f},
-        {0.005309061985376070f, 0.005045924714300260f, 0.004985194918799730f, 0.005032740842521390f,
-         0.005065978524900830f, 0.00499394960654918f, 0.005033886178286290f, 0.005035637273081450f,
-         0.005094409985592770f, 0.0060653011513259000f}}};
+    .temp_points = RC_LUT_TEMP_POINTS, .soc_points = RC_LUT_SOC_POINTS, .values = RC_LUT_R0_VALUES};
 
 /* --- TEMPERATURE SENSOR LOOKUP TABLE (Enepaq VTC5A) --- */
 // Maps voltages to temperatures from -40°C to +120°C in 5°C increments
@@ -152,8 +117,8 @@ const float V_TEMP_TABLE[33] = {
 /* -------------------------------------------------------------------------- */
 float Convert_Zener_Voltage_To_Temp(float v) {
     // If voltage is much higher than your coldest value, it's probably floating.
-    if (v > 2.8f) {
-        return -99.0f;  // Use -99 as an obvious "Fault / Disconnected" indicator
+    if (v > TEMP_FLOATING_THRESHOLD_V) {
+        return TEMP_SENSOR_FAULT_C;  // Use -99 as an obvious "Fault / Disconnected" indicator
     }
     // 2. Cold saturation
     if (v >= V_TEMP_TABLE[0]) {
@@ -166,21 +131,21 @@ float Convert_Zener_Voltage_To_Temp(float v) {
     }
 
     // 4. Linear Interpolation
-    for (int i = 0; i < 32; i++) {
+    for (int i = 0; i < TEMP_TABLE_SIZE - 1; i++) {
         if (v <= V_TEMP_TABLE[i] && v > V_TEMP_TABLE[i + 1]) {
             float v_diff = V_TEMP_TABLE[i] - V_TEMP_TABLE[i + 1];
             float v_offset = V_TEMP_TABLE[i] - v;
             float fraction = v_offset / v_diff;
-            return (-40.0f + (i * 5.0f)) + (fraction * 5.0f);
+            return (TEMP_TABLE_MIN_C + (i * TEMP_TABLE_STEP_C)) + (fraction * TEMP_TABLE_STEP_C);
         }
     }
 
-    return -99.0f;  // Fallback
+    return TEMP_SENSOR_FAULT_C;  // Fallback
 }
 
 static void Update_Charger_Status(void) {
     // Assume charger drives PC6 High when plugged in
-    g_charger_present = (HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_6) == GPIO_PIN_SET);
+    g_charger_present = (HAL_GPIO_ReadPin(GPIO_SLOW_CAN_PORT, GPIO_SLOW_CAN_PIN) == GPIO_PIN_SET);
 }
 
 static void Update_BMS_OK_Output(TotalPack_t* local_pack,
@@ -295,7 +260,7 @@ void Process_Cell_Balancing(TotalPack_t* local_pack,
 
         // 3. Split the 24-bit mask back into the two hardware ICs
         // Master IC handles the first 14 cells (Bits 0-13)
-        uint16_t master_dcc = (uint16_t)(segment_dcc_mask & 0x3FFF);
+        uint16_t master_dcc = (uint16_t)(segment_dcc_mask & BAL_MASTER_DCC_MASK);
         IC[ic_master].tx_cfgb.dcc = master_dcc;
 
         // Slave IC handles the remaining 10 cells (Bits 14-23)
@@ -347,7 +312,7 @@ void Print_Status_To_Console() {
     for (int mod = 0; mod < TOTAL_MODULES; mod++) {
         printf("\r\n--- SEGMENT %d STATUS ---\r\n", mod + 1);
 
-        if (PackSegments[mod].fault_flags & 0x08) {
+        if (PackSegments[mod].fault_flags & FAULT_FLAG_COMM) {
             printf("[!] CRITICAL FAULT: Segment %d Communication Dropped\r\n", mod + 1);
             continue;
         }
@@ -461,7 +426,7 @@ void Process_Board_Data(TotalPack_t* local_pack, SegmentData_t (*local_segment)[
             float t = Convert_Zener_Voltage_To_Temp(raw_v);
 
             if (t == SENSOR_DROPOUT_TEMP) {
-                dead_cells += 2;
+                dead_cells += TEMP_DROPOUT_DEAD_CELLS;
             }
             (*local_segment)[seg].temp_C[i] = t;
             avg_temp += t;
@@ -593,7 +558,7 @@ void measurement_loop(volatile CAN_Inputs_t* can_data, TotalPack_t* local_pack,
 
     // 2. Trigger One-Shot GPIO Conversions
     adBms6830_Adax(AUX_OW_OFF, PUP_DOWN, AUX_ALL);
-    Delay_ms(5);  // Allow time for GPIO 1-5 Conversion
+    Delay_ms(ADBMS_GPIO_CONVERSION_DELAY_MS);  // Allow time for GPIO 1-5 Conversion
 
     // Same PEC-overwrite issue as the cell reads: accumulate across AUX groups
     // so a corrupt temperature read can't slip through the comm-drop check.
@@ -626,7 +591,7 @@ void measurement_loop(volatile CAN_Inputs_t* can_data, TotalPack_t* local_pack,
     // 3. Trigger Redundant GPIO Conversions (GPIO 6-10)
     adBmsWakeupIc(TOTAL_IC);
     adBms6830_Adax2(AUX_ALL);
-    Delay_ms(5);  // Allow time for GPIO 6-10 Conversion
+    Delay_ms(ADBMS_GPIO_CONVERSION_DELAY_MS);  // Allow time for GPIO 6-10 Conversion
 
     adBmsReadData(TOTAL_IC, &IC[0], RDRAXA, RAux, A);
     adBmsReadData(TOTAL_IC, &IC[0], RDRAXB, RAux, B);
@@ -663,7 +628,7 @@ void adbms_main_init(volatile CAN_Inputs_t* can_data) {
     // printf("\r\n\r\nStarting ADBMS6830 Driver...\r\n");
     for (uint8_t cic = 0; cic < TOTAL_IC; cic++) {
         IC[cic].tx_cfga.refon = PWR_UP;
-        IC[cic].tx_cfga.gpo = 0X3FF;
+        IC[cic].tx_cfga.gpo = ADBMS_GPO_DEFAULT;
 
         // Balancing PWM duty (set struct fields; driver rebuilds tx_data from them)
         for (int i = 0; i < PWMA; i++) {
@@ -690,7 +655,7 @@ void adbms_main_init(volatile CAN_Inputs_t* can_data) {
     adBms6830_Adcv(RD_ON, CONTINUOUS, DCP_OFF, RSTF_OFF, OW_OFF_ALL_CH);
 
     // Give ADC filter time to settle on the first set of readings
-    Delay_ms(8);
+    Delay_ms(ADBMS_ADC_SETTLE_DELAY_MS);
 
     // Read all ADBMS6830 Chip IDs
     adBms6830_Snap();
@@ -817,7 +782,7 @@ void adBms6830_soc_run(const CAN_Inputs_t* can_data, TotalPack_t* local_pack,
     // Save to flash at large intervals
     static uint32_t last_save_tick = 0;
     uint32_t now = HAL_GetTick();
-    if (now - last_save_tick >= 300000) {  // 5 minutes
+    if (now - last_save_tick >= SOC_FLASH_SAVE_INTERVAL_MS) {
         // adBms6830_soc_save_to_flash();
         last_save_tick = now;
     }
@@ -833,7 +798,7 @@ void adBms6830_soc_init(void) {
     // Loop through all cells
     for (int cic = 0; cic < TOTAL_MODULES; cic++) {
         // Check if loss of comms on a Module
-        if (PackSegments[cic].fault_flags & 0x08) {
+        if (PackSegments[cic].fault_flags & FAULT_FLAG_COMM) {
             // printf("WARNING: Module %d offline during init, skipping\r\n", cic + 1);
             continue;
         }

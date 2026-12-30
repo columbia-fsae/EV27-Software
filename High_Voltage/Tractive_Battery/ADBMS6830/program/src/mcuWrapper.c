@@ -300,7 +300,7 @@ void spiWriteReadBytes(
     uint8_t* rx_data, /*Input: array that will store the data read by the SPI port*/
     uint16_t size     /*Option: number of bytes*/
 ) {
-    HAL_SPI_Transmit(hspi, tx_data, 4, SPI_TIME_OUT);
+    HAL_SPI_Transmit(hspi, tx_data, ADBMS_CMD_HEADER_BYTES, SPI_TIME_OUT);
     HAL_SPI_Receive(hspi, rx_data, size, SPI_TIME_OUT);
 }
 

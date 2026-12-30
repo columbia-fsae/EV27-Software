@@ -635,12 +635,12 @@ static void MX_FDCAN1_Init(void) {
     /* USER CODE BEGIN FDCAN1_Init 2 */
     FDCAN_FilterTypeDef sFilterConfig;
 
-    sFilterConfig.IdType = FDCAN_STANDARD_ID;  // 11 Bit Standard Length
-    sFilterConfig.FilterIndex = 0;             // One filter so set to 0
+    sFilterConfig.IdType = FDCAN_STANDARD_ID;         // 11 Bit Standard Length
+    sFilterConfig.FilterIndex = CAN_RX_FILTER_INDEX;  // One filter so set to 0
     sFilterConfig.FilterType =
         FDCAN_FILTER_MASK;  // Standard Filter Type, FilterID1 = filter, FilterID2 = mask
-    sFilterConfig.FilterID1 = 0x000;
-    sFilterConfig.FilterID2 = 0x000;
+    sFilterConfig.FilterID1 = CAN_RX_FILTER_ID;
+    sFilterConfig.FilterID2 = CAN_RX_FILTER_MASK;
     sFilterConfig.FilterConfig = FDCAN_FILTER_TO_RXFIFO0;
 
     if (HAL_FDCAN_ConfigFilter(&hfdcan1, &sFilterConfig) != HAL_OK) {
@@ -895,7 +895,7 @@ size_t __write(int file, unsigned char const* ptr, size_t len) {
 PUTCHAR_PROTOTYPE {
     /* Place your implementation of fputc here */
     /* e.g. write a character to the LPUART1 and Loop until the end of transmission */
-    HAL_UART_Transmit(&hlpuart1, (uint8_t*)&ch, 1, 0xFFFF);
+    HAL_UART_Transmit(&hlpuart1, (uint8_t*)&ch, 1, CONSOLE_TX_TIMEOUT_MS);
 
     return ch;
 }
@@ -1271,11 +1271,11 @@ void Error_Handler(void) {
 
     // Delay only if SysTick is running
     if (tick > 0) {
-        HAL_Delay(100);
+        HAL_Delay(ERROR_HANDLER_DELAY_MS);
     }
 
     reset_counter++;
-    if (reset_counter > 3) {  // Can change number of resets, after the amount listed, gets stuck
+    if (reset_counter > MAX_SOFT_RESETS) {  // After this many resets, gets stuck
         // Stuck in boot loop, if CAN is working sending INIT error bytes over CAN
         while (1) {
             if (can_ready) {
