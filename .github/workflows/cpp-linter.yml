@@ -56,6 +56,11 @@ jobs:
               - '!High_Voltage/Charging_Cart/UI/STM32/Drivers/**'
               - '!High_Voltage/Charging_Cart/UI/STM32/Middlewares/**'
               - '!High_Voltage/Charging_Cart/UI/STM32/cmake/stm32cubemx/**'
+            Sensor_Hubs:
+              - 'Low_Voltage/Sensor_Hubs/**'
+              - '!Low_Voltage/Sensor_Hubs/Drivers/**'
+              - '!Low_Voltage/Sensor_Hubs/Middlewares/**'
+              - '!Low_Voltage/Sensor_Hubs/cmake/stm32cubemx/**'
 
       # dorny/paths-filter only tells us WHICH projects changed\
       #
@@ -80,8 +85,8 @@ jobs:
       - name: Build project/path matrix
         id: build-matrix
         run: |
-          all_paths='High_Voltage/Tractive_Battery|High_Voltage/Charging_Cart/UI/STM32'
-          non_firmware='Low_Voltage|Simulations'
+          all_paths='High_Voltage/Tractive_Battery|High_Voltage/Charging_Cart/UI/STM32|Low_Voltage/Sensor_Hubs'
+          non_firmware='Low_Voltage/SDC_Test_PCB_Firmware|Simulations'
           config_changed='${{ steps.filter.outputs.lint_config }}'
           matrix='[]'
           if [ "${{ steps.filter.outputs.Tractive_Battery }}" = "true" ] || [ "$config_changed" = "true" ]; then
@@ -98,6 +103,14 @@ jobs:
             ignore=".github|$non_firmware|$path/Drivers|$path/Middlewares|$path/cmake/stm32cubemx|$(echo "$all_paths" | tr '|' '\n' | grep -vF "$path" | paste -sd'|')"
             matrix=$(echo "$matrix" | jq -c --arg path "$path" --arg ignore "$ignore" \
               '. + [{"project":"Charging_Cart_UI","path":$path,"ignore":$ignore}]')
+          fi
+          if [ "${{ steps.filter.outputs.Sensor_Hubs }}" = "true" ] || [ "$config_changed" = "true" ]; then
+            path='Low_Voltage/Sensor_Hubs'
+            ignore=".github|$non_firmware|$path/Drivers|$path/Middlewares|$path/cmake/stm32cubemx|$(echo "$all_paths" | tr '|' '\n' | grep -vF "$path" | paste -sd'|')"
+            # CubeMX's HAL config header can't be parsed on its own
+            ignore="$ignore|$path/Core/Inc/stm32g4xx_hal_conf.h"
+            matrix=$(echo "$matrix" | jq -c --arg path "$path" --arg ignore "$ignore" \
+              '. + [{"project":"Sensor_Hubs","path":$path,"ignore":$ignore}]')
           fi
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
@@ -215,7 +228,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           # changed C/C++ files in this project, minus vendor/CubeMX code
-          FILE_REGEX: ${{ matrix.path }}/(?!Drivers/|cmake/stm32cubemx/|Core/Inc/stm32\w+_hal_conf\.h$).*\.(c|cc|cpp|cxx|h|hpp)
+          FILE_REGEX: ${{ matrix.path }}/(?!Drivers/|Middlewares/|cmake/stm32cubemx/|Core/Inc/stm32\w+_hal_conf\.h$).*\.(c|cc|cpp|cxx|h|hpp)
           ARM_INC_ARGS: ${{ steps.arm-inc.outputs.args }}
         run: |
           pip install clang-tidy==21.1.6 pyyaml
