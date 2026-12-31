@@ -24,7 +24,7 @@
 // Address = 0x08000000 + (127 * 2048) = 0x0803F800
 #define SOC_FLASH_ADDRESS FLASH_SOC_STORAGE_ADDRESS
 #define SOC_FLASH_PAGE    FLASH_SOC_STORAGE_PAGE
-#define SOC_FLASH_BANK    FLASH_SOC_STORAGE_BANK
+#define SOC_FLASH_BANK    FLASH_SOC_STORAGE_PAGE
 
 bool SOC_Flash_Save(const KalmanSOC_PersistentState* persistent) {
 #ifdef STM32G4

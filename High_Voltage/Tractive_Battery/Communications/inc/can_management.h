@@ -13,30 +13,64 @@
 // CAN Error Handling Storage
 typedef struct {
     uint8_t message_send_errors;
-    uint8_t message_receive_errors;
-    uint8_t message_init_send_errors;
+    uint8_t general_errors;
+    uint32_t min_stack_size;
+    uint8_t stack_overflow;
+    uint32_t queue_num;
+    uint32_t queue_space;
 } Errors;
 
 extern Errors error_info;
 
-void can_init(FDCAN_HandleTypeDef* hfdcan1, GPIO_Info_t* gpio);
-void bms_can_stats(SegmentData_t* PackData, TotalPack_t* TotalPack, FDCAN_HandleTypeDef* hfdcan1);
-void bms_can_faults(SegmentData_t* PackData, TotalPack_t* TotalPack, FDCAN_HandleTypeDef* hfdcan1);
-void bms_can_data(SegmentData_t* PackData, TotalPack_t* TotalPack, FDCAN_HandleTypeDef* hfdcan1,
-                  uint8_t* bms_mod_counter, uint8_t* bms_segment_counter);
-void bsm_can(bsm_obj* bsm, GPIO_Info_t* gpio_data, FDCAN_HandleTypeDef* hfdcan1);
-void soc_can_stats(SegmentData_t* PackData, SOC_Estimate soc[][CELLS_PER_MOD], TotalPack_t* pack,
-                   FDCAN_HandleTypeDef* hfdcan1);
-void bms_can_ids(SegmentData_t* PackData, SOC_Estimate soc[][CELLS_PER_MOD], TotalPack_t* pack,
-                 FDCAN_HandleTypeDef* hfdcan1);
-void soc_can_data(SOC_Estimate soc[][CELLS_PER_MOD], TotalPack_t* pack,
-                  FDCAN_HandleTypeDef* hfdcan1, uint8_t* soc_mod_counter,
-                  uint8_t* soc_segment_counter);
-void error_can(FDCAN_HandleTypeDef* hfdcan1);
-void adc_can(ADC_Inputs_t* adc_data, FDCAN_HandleTypeDef* hfdcan1);
-HAL_StatusTypeDef CAN_SendData(uint16_t id, uint8_t* data, uint32_t length,
-                               FDCAN_HandleTypeDef* hfdcan1);
+// CAN Send Errors Bits
+#define BMS_CAN_ERROR       0
+#define BMS_CAN_PACK_ERROR  1
+#define BSM_CAN_ERROR       2
+#define SOC_CAN_PACK_ERROR  3
+#define SOC_CAN_ERROR       4
+#define PACK_SENSE_ERROR    5
+#define BMS_CAN_STATS_ERROR 6
+#define BMS_CAN_IDS_ERROR   7
+#define UNKNOWN_ERROR       0xFF
 
+// ADC CAN Scalars
+#define PACK_VOLTAGE_SCALE 0.25f  // (600.0f-330.0f)/255.0f
+#define TSENSE_SCALE       0.5f
+#define TSENSE_OFFSET      (-10.0f)
+
+// CAN Scalars
+#define UINT16_SIZE    65535.0F
+#define UINT8_SIZE     0xFF
+#define UINT8_LEN      8U
+#define VOLTAGE_SCALE  0.01F
+#define VOLTAGE_OFFSET 1.8F
+#define TEMP_SCALE     4.0F
+#define MIN_TEMP       (-128)
+#define MAX_TEMP       127
+
+void can_init(FDCAN_HandleTypeDef* hfdcan1, GPIO_Info_t* gpio);
+void bms_can_stats(SegmentData_t (*pack_data)[TOTAL_MODULES],
+                   osMessageQueueId_t* queue_can_tx_handle, Mutex_Struct_t* mutex_struct);
+void bms_can_faults(SegmentData_t (*pack_data)[TOTAL_MODULES], TotalPack_t* total_pack,
+                    osMessageQueueId_t* queue_can_tx_handle, Mutex_Struct_t* mutex_struct);
+void bms_can_data(SegmentData_t (*pack_data)[TOTAL_MODULES], uint8_t* bms_mod_counter,
+                  uint8_t* bms_segment_counter, osMessageQueueId_t* queue_can_tx_handle,
+                  Mutex_Struct_t* mutex_struct);
+void bsm_can(bsm_obj* bsm, GPIO_Info_t* gpio_data, osMessageQueueId_t* queue_can_tx_handle,
+             Mutex_Struct_t* mutex_struct);
+void soc_can_stats(TotalPack_t* pack, osMessageQueueId_t* queue_can_tx_handle,
+                   Mutex_Struct_t* mutex_struct);
+void bms_can_ids(SegmentData_t (*pack_data)[TOTAL_MODULES], TotalPack_t* pack,
+                 osMessageQueueId_t* queue_can_tx_handle, Mutex_Struct_t* mutex_struct);
+void soc_can_data(SOC_Estimate (*soc)[TOTAL_MODULES][CELLS_PER_MOD], uint8_t* soc_mod_counter,
+                  uint8_t* soc_segment_counter, osMessageQueueId_t* queue_can_tx_handle,
+                  Mutex_Struct_t* mutex_struct);
+void error_can(osMessageQueueId_t* queue_can_tx_handle, Mutex_Struct_t* mutex_struct);
+void adc_can(ADC_Inputs_t* adc_data, osMessageQueueId_t* queue_can_tx_handle,
+             Mutex_Struct_t* mutex_struct);
+void CAN_SendData(osMessageQueueId_t* queue_can_tx_handle, FDCAN_HandleTypeDef* hfdcan1);
+HAL_StatusTypeDef CAN_SendData_Init(uint16_t id_m, uint8_t* data, uint32_t length,
+                                    FDCAN_HandleTypeDef* hfdcan1);
 // Clamping Functions for CAN Sending
 static inline uint8_t clamp_u8(float value, float min, float max) {
     if (value < min) value = min;
@@ -58,4 +92,5 @@ static inline int16_t clamp_i16(float value, float min, float max) {
     if (value > max) value = max;
     return (int16_t)value;
 }
+
 #endif

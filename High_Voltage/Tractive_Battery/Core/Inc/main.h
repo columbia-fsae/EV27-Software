@@ -31,7 +31,7 @@ extern "C" {
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "core_config.h"
+#include "common_types.h"
 /* USER CODE END Includes */
 
 /* Exported types ------------------------------------------------------------*/
@@ -110,7 +110,42 @@ void Error_Handler(void);
 #define MCU_MLS_GPIO_Port        GPIOB
 
 /* USER CODE BEGIN Private defines */
-// CAN bit timing lives in comms_config.h; reset and scheduling constants in core_config.h
+// CAN DEFINITIONS for 1 MBPS (Car) for 250 KBPS (Charger)
+#define CAN_CAR_Nominal_Prescaler 1
+#define CAN_CAR_Nominal_TSeg_1    136
+#define CAN_CAR_Nominal_TSeg_2    33
+#define CAN_CAR_Nominal_SJW       33
+#define CAN_CAR_Data_Prescaler    17
+#define CAN_CAR_Data_SJW          3
+#define CAN_CAR_Data_TSeg_1       6
+#define CAN_CAR_Data_TSeg_2       3
+
+#define CAN_Charger_Nominal_Prescaler 5
+#define CAN_Charger_Nominal_TSeg_1    108
+#define CAN_Charger_Nominal_TSeg_2    27
+#define CAN_Charger_Nominal_SJW       27
+#define CAN_Charger_Data_Prescaler    17
+#define CAN_Charger_Data_SJW          16
+#define CAN_Charger_Data_TSeg_1       23
+#define CAN_Charger_Data_TSeg_2       16
+
+#define GPIO_READ_TIME          10
+#define BMS_RUN_TIME            100
+#define BSM_RUN_TIME            20
+#define ERROR_CAN_RUN_TIME      50
+#define ADC_CAN_RUN_TIME        50
+#define BSM_CAN_RUN_TIME        20
+#define BMS_CAN_STATS_RUN_TIME  100
+#define BMS_CAN_FAULTS_RUN_TIME 100
+#define SOC_CAN_STATS_RUN_TIME  100
+#define BMS_CAN_IDS_RUN_TIME    100
+#define BMS_CAN_DATA_RUN_TIME   10
+#define SOC_CAN_DATA_RUN_TIME   10
+#define GPIO_WRITE_RUN_TIME     10
+#define TRACK_USAGE_RUN_TIME    1000
+#define CAN_SEND_RUN_TIME       5
+
+#define TASK_NUM 14
 void reset_counter_init(void);
 
 // Reset counter definitions for software reset
@@ -121,6 +156,23 @@ extern ADC_HandleTypeDef hadc1;
 extern ADC_HandleTypeDef hadc2;
 extern DMA_HandleTypeDef hdma_adc1;
 extern DMA_HandleTypeDef hdma_adc2;
+
+typedef struct MutexHolder {
+    osMutexId_t bsm_key;
+    osMutexId_t gpio_data_key;
+    osMutexId_t adc_data_key;
+    osMutexId_t soc_estimate_key;
+    osMutexId_t pack_segments_key;
+    osMutexId_t total_pack_key;
+    osMutexId_t error_info_key;
+    // No key for can_data: it's written from the FDCAN RX interrupt, where mutexes can't be
+    // used. Readers snapshot it inside taskENTER_CRITICAL()/taskEXIT_CRITICAL() instead.
+} Mutex_Struct_t;
+
+extern Mutex_Struct_t mutex_struct;
+extern bsm_obj bsm;
+extern osMessageQueueId_t Queue_CAN_TxHandle;
+
 /* USER CODE END Private defines */
 
 #ifdef __cplusplus

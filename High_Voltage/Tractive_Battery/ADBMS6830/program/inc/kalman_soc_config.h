@@ -12,7 +12,7 @@
 // BATTERY PACK CONFIGURATION
 // ============================================================================
 
-#define NUM_SERIES_CELLS         TOTAL_MODULES* CELLS_PER_MOD
+#define NUM_SERIES_CELLS         (TOTAL_MODULES * CELLS_PER_MOD)
 #define NUM_PARALLEL_STRINGS     1
 #define NOMINAL_CELL_CAPACITY_AH 12.0f  // 3600mAh cells
 #define PACK_CAPACITY_AS         (NUM_SERIES_CELLS * NUM_PARALLEL_STRINGS * NOMINAL_CELL_CAPACITY_AH * 3.6f)
@@ -65,10 +65,9 @@
 // ============================================================================
 
 // Flash sector for SOC data storage (STM32G4 specific)
-// Bank 1, Page 127 (last page) - 2KB
+// Bank 2, Page 127 (last page) - 2KB
 #define FLASH_SOC_STORAGE_PAGE    127
-#define FLASH_SOC_STORAGE_ADDRESS 0x0803F800UL  // Bank 1, last page
-#define FLASH_SOC_STORAGE_BANK    FLASH_BANK_1
+#define FLASH_SOC_STORAGE_ADDRESS 0x0803F800  // Bank 2, last page
 
 // How often to write to flash (every N successful updates)
 #define FLASH_WRITE_INTERVAL 100  // Every 10 seconds at 10Hz
