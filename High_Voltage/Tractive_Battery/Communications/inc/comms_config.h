@@ -66,10 +66,16 @@
 #define CAN_NOTIFICATION_ERROR 1
 #define ADC_ERROR              2
 
+// CAN Receive Errors Bits
+#define CAN_RECEPTION_ERROR      0
 // CAN Init and STM Errors Bits
-#define INIT_CAN_SEND_ERROR 0
+#define INIT_CAN_SEND_ERROR      1
 // INIT Error
-#define INIT_ERROR          1
+#define INIT_ERROR               2
+// CAN Queue Errors
+#define QUEUE_CAN_SEND_ADD_FULL  3
+#define QUEUE_CAN_SEND_POP_EMPTY 4
+#define QUEUE_CAN_SEND_POP_ERROR 5
 
 // CAN IDS
 #define CAN_ID_BSM              2
@@ -82,6 +88,7 @@
 #define CAN_ID_BMS_PACK         236
 #define CAN_ID_BMS_STATS        237
 #define CAN_ID_BMS_IDS          238
+#define CAN_ID_SOC_STATS        240
 #define CAN_ID_SOC_INIT         240
 #define CAN_ID_ELCON_CURRENT    0x18FF50E7
 
