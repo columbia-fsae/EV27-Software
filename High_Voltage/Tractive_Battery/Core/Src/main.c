@@ -34,7 +34,9 @@
 #include "cmsis_os2.h"
 #include "common.h"
 #include "common_types.h"
+#include "core_config.h"
 #include "gpio_management.h"
+
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
