@@ -2,7 +2,7 @@
 #include "main.h"
 #include "cmsis_os.h"
 #include "config_parser.h"
-#include "blackboard.h"
+#include "telemetry_blackboard.h"
 
 extern FDCAN_HandleTypeDef hfdcan1;
 extern FDCAN_HandleTypeDef hfdcan2;
@@ -69,7 +69,7 @@ int CAN_Bus_Send(const CanFrame_t *frame) {
     tx_header.Identifier          = frame->id;
     tx_header.IdType              = FDCAN_STANDARD_ID;
     tx_header.TxFrameType         = FDCAN_DATA_FRAME;
-    tx_header.DataLength          = frame->dlc;
+    tx_header.DataLength          = ((uint32_t)frame->dlc << 16);
     tx_header.ErrorStateIndicator = FDCAN_ESI_ACTIVE;
     tx_header.BitRateSwitch       = FDCAN_BRS_OFF;
     tx_header.FDFormat            = FDCAN_CLASSIC_CAN;
@@ -82,7 +82,7 @@ int CAN_Bus_Send(const CanFrame_t *frame) {
     }
 
     /* Add Message to TX Queue */
-    if (HAL_FDCAN_AddMessageToTxFifoQ(hfdcan, &tx_header, frame->data) != HAL_OK) {
+    if (HAL_FDCAN_AddMessageToTxFifoQ(hfdcan, &tx_header, (uint8_t *)frame->data) != HAL_OK) {
         return CAN_BUS_ERR_TX_FAILED;
     }
 
@@ -115,3 +115,5 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
         osMessageQueuePut(canRxQueueHandle, &frame, 0, 0);
     }
 }
+
+

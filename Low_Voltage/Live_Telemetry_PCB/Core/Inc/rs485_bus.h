@@ -1,6 +1,7 @@
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
+#include "serial_bus.h"
 
 #define RS485_OK               0
 #define RS485_ERR_NULL         1
@@ -46,5 +47,5 @@ void RS485_RecordRxDrop(void);
 uint32_t RS485_GetRxDropCount(void);
 
 // Parses RS485 Frame (crc already removed) into fields
-int RS485_ParseFrame(const uint8_t *raw_buf, uint16_t raw_len, SerialFrame_t *out)
+int RS485_ParseFrame(const uint8_t *raw_buf, uint16_t raw_len, SerialFrame_t *out);
 

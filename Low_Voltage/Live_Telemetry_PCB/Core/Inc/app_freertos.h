@@ -47,7 +47,7 @@ extern "C" {
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-
+#define CAN_INIT_DONE_FLAG    0x01U
 /* USER CODE END PD */
 
 /* Exported macro -------------------------------------------------------------*/

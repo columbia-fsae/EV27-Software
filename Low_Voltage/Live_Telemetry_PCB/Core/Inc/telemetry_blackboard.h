@@ -90,3 +90,5 @@ int Blackboard_PopDirtyMask(uint8_t bus_flag, BbBitmask_t *out_mask);
 
 /* Exposes the event-flag handle so TX tasks can block on osEventFlagsWait() */
 osEventFlagsId_t Blackboard_GetEventFlags(void);
+
+uint8_t Blackboard_CheckAndClearDirty(uint16_t msg_id, uint8_t bus_flag);

@@ -50,6 +50,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     "Core/Src/radio_bus.c"
     "Core/Src/app_freertos.c"
     "Core/Src/telemetry_blackboard.c"
+    "Core/Src/serial_bus.c"
+    "Core/Src/config_parser.c"
 )
 
 # Add include paths

@@ -177,14 +177,14 @@ int RS485_ParseFrame(const uint8_t *raw_buf, uint16_t raw_len, SerialFrame_t *ou
 
     /* Byte 1: ACK must be 0, 1, or 2 */
     uint8_t ack = raw_buf[1];
-    if (ack > RS485_ACK_RETURN) {
+    if (ack > SERIAL_ACK_RETURN) {
         return RS485_ERR_ACK;
     }
 
     uint16_t payload_len = (uint16_t)(raw_len - RS485_HEADER_LEN);
 
     /* ACK == 2 frames must carry a 0-byte payload */
-    if (ack == RS485_ACK_RETURN && payload_len != 0U) {
+    if (ack == SERIAL_ACK_RETURN && payload_len != 0U) {
         return RS485_ERR_ACK;
     }
 

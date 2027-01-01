@@ -224,3 +224,30 @@ int Blackboard_PopDirtyMask(uint8_t bus_flag, BbBitmask_t *out_mask) {
 osEventFlagsId_t Blackboard_GetEventFlags(void) {
     return bb_events;
 }
+
+/* Atomically reads and clears the dirty bit for a single message + bus.
+ * Returns 1 if it was dirty (and cleared), 0 otherwise. */
+uint8_t Blackboard_CheckAndClearDirty(uint16_t msg_id, uint8_t bus_flag) {
+    if (msg_id >= BB_MAX_MSGS || bb_mutex == NULL) {
+        return 0U;
+    }
+
+    BbBitmask_t *target = NULL;
+    switch (bus_flag) {
+        case BB_BUS_CAN:   target = &dirty_can;   break;
+        case BB_BUS_RS485: target = &dirty_rs485; break;
+        case BB_BUS_RADIO: target = &dirty_radio; break;
+        default:           return 0U;
+    }
+
+    uint8_t is_dirty = 0U;
+
+    osMutexAcquire(bb_mutex, osWaitForever);
+    if (BB_MaskGet(target, msg_id)) {
+        is_dirty = 1U;
+        BB_MaskClear(target, msg_id);
+    }
+    osMutexRelease(bb_mutex);
+
+    return is_dirty;
+}
