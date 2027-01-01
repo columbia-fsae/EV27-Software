@@ -22,12 +22,24 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "can_types.h"
+#include "can_bus.h"
+#include "rs485_bus.h"
+#include "radio_bus.h"
+#include <string.h>
+#include "telemetry_blackboard.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
+#define SERIAL_BUS_RS485  1
+#define SERIAL_BUS_RADIO  2
 
+typedef struct {
+    uint8_t  bus;
+    uint16_t len;
+    uint8_t  data[RS485_BUF_SIZE]; /* 252 bytes fits both RS-485 (252) and Radio (100) */
+} SerialRxMsg_t;
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
@@ -42,6 +54,10 @@
 
 /* Private variables ---------------------------------------------------------*/
 /* USER CODE BEGIN Variables */
+osMessageQueueId_t serialRxQueueHandle;
+const osMessageQueueAttr_t serialRxQueue_attributes = {
+  .name = "serialRxQueue"
+};
 
 /* USER CODE END Variables */
 /* Definitions for defaultTask */
@@ -125,6 +141,9 @@ void MX_FREERTOS_Init(void) {
 
   /* USER CODE BEGIN RTOS_MUTEX */
   /* add mutexes, ... */
+  if (Blackboard_Init() != BB_OK) {
+    Error_Handler();
+  }
   /* USER CODE END RTOS_MUTEX */
 
   /* USER CODE BEGIN RTOS_SEMAPHORES */
@@ -135,9 +154,10 @@ void MX_FREERTOS_Init(void) {
   /* start timers, add new ones, ... */
   /* USER CODE END RTOS_TIMERS */
   /* creation of canRxQueue */
-  canRxQueueHandle = osMessageQueueNew (64, sizeof(uint16_t), &canRxQueue_attributes);
+  canRxQueueHandle = osMessageQueueNew (64, sizeof(CanFrame_t), &canRxQueue_attributes);
 
   /* USER CODE BEGIN RTOS_QUEUES */
+  serialRxQueueHandle = osMessageQueueNew(16, sizeof(SerialRxMsg_t), &serialRxQueue_attributes);
   /* add queues, ... */
   /* USER CODE END RTOS_QUEUES */
   /* creation of defaultTask */
@@ -198,10 +218,32 @@ void StartDefaultTask(void *argument)
 void StartCanRxTask(void *argument)
 {
   /* USER CODE BEGIN canRxTask */
+  int err = CAN_Bus_Init();
+  if (err != CAN_BUS_OK)
+  {
+    Error_Handler();
+  }
+
+  CanFrame_t frame;
+
   /* Infinite loop */
   for(;;)
   {
-    osDelay(1);
+    /* 1. Block here (0% CPU) until the ISR drops a frame in the queue */
+    if (osMessageQueueGet(canRxQueueHandle, &frame, NULL, osWaitForever) != osOK) {
+        continue;
+    }
+
+    /* 2. Translate raw CAN ID -> blackboard slot index + urgent flags */
+    uint16_t msg_id      = 0;
+    uint8_t  flag_change = BB_BUS_NONE;
+
+    int cfg_status = Config_LookupCanId(frame.bus, frame.id, &def);
+
+    if (cfg_status == CFG_OK && def != NULL) {
+        Blackboard_UpdateSlot(def->msg_id, frame.data, frame.dlc, def->flag_change);
+    }
+    /* Optional for later: log or increment a counter if cfg_status < CFG_ERR_NOT_FOUND */
   }
   /* USER CODE END canRxTask */
 }
@@ -234,6 +276,7 @@ void StartCanTxTask(void *argument)
 void StartRs485TxTask(void *argument)
 {
   /* USER CODE BEGIN rs485TxTask */
+  
   /* Infinite loop */
   for(;;)
   {
@@ -270,10 +313,56 @@ void StartRadioTxTask(void *argument)
 void StartSerialRxTask(void *argument)
 {
   /* USER CODE BEGIN serialRxTask */
+  RS485_Init();
+  Radio_Init();
+  SerialRxMsg_t rx_msg;
   /* Infinite loop */
   for(;;)
   {
-    osDelay(1);
+    if (osMessageQueueGet(serialRxQueueHandle, &rx_msg, NULL, osWaitForever) == osOK) {
+      SerialFrame_t frame;
+
+      if (rx_msg.bus == SERIAL_BUS_RS485) {
+        int crc_error = RS485_VerifyCRC(rx_msg.data, rx_msg.len);
+        if (crc_error != RS485_OK) {
+          /* TODO: Add Error Handling Here */
+          continue; /* Never remove this */
+        }
+        uint16_t frame_len = (uint16_t)(rx_msg.len - RS485_CRC_LEN);
+        int parse_error = RS485_ParseFrame(rx_msg.data, frame_len, &frame);
+        if (parse_error != RS485_OK) {
+          /* TODO: Add Error Handling Here */
+          continue; /* Never remove this */
+        }
+
+      } else if (rx_msg.bus == SERIAL_BUS_RADIO) {
+        /* No SOF or CRC needed — Digi XBee handles framing & checksum */
+        int parse_error = Radio_ParseFrame(rx_msg.data, rx_msg.len, &frame);
+        if (parse_error != RADIO_OK) {
+          /* TODO: Add Error Handling Here */
+          continue; /* Never remove this */
+        }
+      } else {
+        continue; /* Never remove this */
+      }
+
+      /* Shared ACK & payload unpacking for both RS-485 and Radio */
+      if (frame.ack == SERIAL_ACK_RETURN) {
+        /* ACK == 2: Confirmation for a message WE previously sent */
+        /* TODO: Notify TX retry tracker for rx_msg.bus */
+      } else {
+        if (frame.ack == SERIAL_ACK_REQ) {
+          /* ACK == 1: Incoming message requesting confirmation */
+          /* TODO: Queue/send ACK==2 on rx_msg.bus echoing frame.timestamp_ms & frame.payload_header */
+        }
+
+        int unpack_error = Serial_UnpackPayload(rx_msg.bus, &frame);
+        if (unpack_error != SERIAL_OK) {
+          /* TODO: Add Error Handling Here*/
+          continue;
+        }
+      }
+    }
   }
   /* USER CODE END serialRxTask */
 }
@@ -298,6 +387,31 @@ void StartIna237Task(void *argument)
 
 /* Private application code --------------------------------------------------*/
 /* USER CODE BEGIN Application */
+void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size) {
+    const uint8_t *done_buf = NULL;
+    SerialRxMsg_t msg;
 
+    if (huart->Instance == USART1) {
+        if (RS485_OnRxEvent(&done_buf) == RS485_OK && done_buf != NULL && Size <= RS485_BUF_SIZE) {
+            msg.bus = SERIAL_BUS_RS485;
+            msg.len = Size;
+            memcpy(msg.data, done_buf, Size);
+
+            if (osMessageQueuePut(serialRxQueueHandle, &msg, 0, 0) != osOK) {
+                RS485_RecordRxDrop();
+            }
+        }
+    } else if (huart->Instance == USART2) {
+        if (Radio_OnRxEvent(&done_buf) == RADIO_OK && done_buf != NULL && Size <= RADIO_BUF_SIZE) {
+            msg.bus = SERIAL_BUS_RADIO;
+            msg.len = Size;
+            memcpy(msg.data, done_buf, Size);
+
+            if (osMessageQueuePut(serialRxQueueHandle, &msg, 0, 0) != osOK) {
+                Radio_RecordRxDrop();
+            }
+        }
+    }
+}
 /* USER CODE END Application */
 

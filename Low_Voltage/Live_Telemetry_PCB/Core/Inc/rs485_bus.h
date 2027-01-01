@@ -1,0 +1,50 @@
+#pragma once
+#include <stdint.h>
+#include <stddef.h>
+
+#define RS485_OK               0
+#define RS485_ERR_NULL         1
+#define RS485_ERR_LEN          2
+#define RS485_ERR_BUSY         3
+#define RS485_ERR_TX_FAIL      4
+#define RS485_ERR_RX_FAIL      5
+#define RS485_ERR_CRC          6
+#define RS485_ERR_SOF          7  /* First byte was not 0x00 */
+#define RS485_ERR_ACK         8  /* Invalid ACK value, or ACK==2 with non-zero payload */
+
+#define RS485_MAX_PAYLOAD_LEN  250
+#define RS485_CRC_LEN          2
+#define RS485_BUF_SIZE         (RS485_MAX_PAYLOAD_LEN + RS485_CRC_LEN)
+
+#define RS485_SOF_BYTE       0x00U
+
+#define RS485_HEADER_LEN     11U  /* SOF(1) + ACK(1) + Dirty(4) + TS(4) + PktHdr(1) */
+
+// Starts ReceiveToIdle DMA on USART1 (RS-485) using buffer 0 of the ping-pong pair.
+// Returns 0 (RS485_OK) on success, or a positive RS485_ERR_* code on failure.
+int RS485_Init(void);
+
+// Computes CRC-16/CCITT over `payload[0..len-1]`, appends it (little-endian),
+// and transmits the frame over USART1 via non-blocking DMA.
+// Returns 0 (RS485_OK) on success, or a positive RS485_ERR_* code on failure.
+int RS485_Send(const uint8_t *payload, uint16_t len);
+
+// Verifies the trailing 2-byte CRC-16/CCITT on a received RS-485 frame.
+// Returns 0 (RS485_OK) if valid, or RS485_ERR_CRC / RS485_ERR_LEN / RS485_ERR_NULL on failure.
+int RS485_VerifyCRC(const uint8_t *raw_frame, uint16_t raw_len);
+
+// Computes CRC-16/CCITT (poly 0x1021, init 0xFFFF) over any byte buffer.
+uint16_t RS485_CalcCRC16(const uint8_t *data, uint16_t len);
+
+// Called from HAL_UARTEx_RxEventCallback() when USART1 fires an IDLE/full event.
+// Flips the ping-pong index, immediately re-arms DMA on the fresh buffer,
+// and returns a pointer to the completed buffer via `out_buf`.
+int RS485_OnRxEvent(const uint8_t **out_buf);
+
+// Increments and retrieves the RX queue-overflow drop counter.
+void RS485_RecordRxDrop(void);
+uint32_t RS485_GetRxDropCount(void);
+
+// Parses RS485 Frame (crc already removed) into fields
+int RS485_ParseFrame(const uint8_t *raw_buf, uint16_t raw_len, SerialFrame_t *out)
+
