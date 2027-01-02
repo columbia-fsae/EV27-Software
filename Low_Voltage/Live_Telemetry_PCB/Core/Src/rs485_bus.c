@@ -7,12 +7,17 @@
 extern UART_HandleTypeDef huart1;
 
 /* Static DMA buffers so memory stays valid after RS485_Send() returns */
-static uint8_t rs485_tx_buf[RS485_BUF_SIZE];
 static uint8_t rs485_rx_buf[2][RS485_BUF_SIZE];  /* 2x Ping Pong Buffers to reduce packet drop */
 static volatile uint8_t active_rx_idx = 0;
 
 /* Count of Dropped RX Packets */
 static volatile uint32_t rx_drop_count = 0;
+
+static Rs485TxSlot_t rs485_tx_queue[RS485_TX_QUEUE_DEPTH];
+static volatile uint8_t rs485_tx_head  = 0U;
+static volatile uint8_t rs485_tx_tail  = 0U;
+static volatile uint8_t rs485_tx_count = 0U;
+static volatile uint8_t rs485_tx_busy  = 0U;
 
 /* CRC16 Lookup table for faster CRC calculations */
 static const uint16_t crc16_ccitt_table[256] = {
@@ -84,6 +89,18 @@ int RS485_VerifyCRC(const uint8_t *raw_frame, uint16_t raw_len) {
     return RS485_OK;
 }
 
+static inline uint32_t RS485_EnterCritical(void)
+{
+    uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    return primask;
+}
+
+static inline void RS485_ExitCritical(uint32_t primask)
+{
+    __set_PRIMASK(primask);
+}
+
 /* ARM DMA to specified ping-pong buffer*/
 static int arm_rx_dma(uint8_t idx) {
     /* Arms DMA and enables Callback when buffer full or end of packet reached*/
@@ -140,20 +157,40 @@ int RS485_Send(const uint8_t *payload, uint16_t len) {
         return RS485_ERR_LEN;
     }
 
-    /* Ensure UART is ready for the next TX Message */
-    if (huart1.gState != HAL_UART_STATE_READY) {
+    uint32_t primask = RS485_EnterCritical();
+
+    if (rs485_tx_count >= RS485_TX_QUEUE_DEPTH) {
+        RS485_ExitCritical(primask);
         return RS485_ERR_BUSY;
     }
 
-    /* Copy payload into static DMA TX buffer and append CRC-16 (little-endian) */
-    memcpy(rs485_tx_buf, payload, len);
-    uint16_t crc = RS485_CalcCRC16(payload, len);
-    rs485_tx_buf[len]     = (uint8_t)(crc & 0xFF);
-    rs485_tx_buf[len + 1] = (uint8_t)((crc >> 8) & 0xFF);
+
+    Rs485TxSlot_t *slot = &rs485_tx_queue[rs485_tx_head];
+    memcpy(slot->data, payload, len);
+    slot->len = len;
+
+    rs485_tx_head = (uint8_t)((rs485_tx_head + 1U) % RS485_TX_QUEUE_DEPTH);
+    rs485_tx_count++;
+
+    uint8_t start_now = (rs485_tx_busy == 0U) ? 1U : 0U;
+    if (start_now) {
+        rs485_tx_busy = 1U;
+    }
+
+    RS485_ExitCritical(primask);
 
     /* Transmit Message over RS-485 */
-    if (HAL_UART_Transmit_DMA(&huart1, rs485_tx_buf, len + RS485_CRC_LEN) != HAL_OK) {
-        return RS485_ERR_TX_FAIL;
+    if (start_now) {
+        if (HAL_UART_Transmit_DMA(&huart1,
+                                  rs485_tx_queue[rs485_tx_tail].data,
+                                  rs485_tx_queue[rs485_tx_tail].len) != HAL_OK) {
+            primask = RS485_EnterCritical();
+            rs485_tx_head = (uint8_t)((rs485_tx_head + RS485_TX_QUEUE_DEPTH - 1U) % RS485_TX_QUEUE_DEPTH);
+            rs485_tx_count--;
+            rs485_tx_busy = 0U;
+            RS485_ExitCritical(primask);
+            return RS485_ERR_TX_FAIL;
+        }
     }
 
     return RS485_OK;
@@ -211,3 +248,97 @@ int RS485_ParseFrame(const uint8_t *raw_buf, uint16_t raw_len, SerialFrame_t *ou
     return RS485_OK;
 }
 
+static void RS485_StartNextTxFromISR(void)
+{
+    if (rs485_tx_count == 0U) {
+        rs485_tx_busy = 0U;
+        return;
+    }
+
+    Rs485TxSlot_t *slot = &rs485_tx_queue[rs485_tx_tail];
+    rs485_tx_busy = 1U;
+
+    if (HAL_UART_Transmit_DMA(&huart1, slot->data, slot->len) != HAL_OK) {
+        rs485_tx_busy = 0U;
+    }
+}
+
+uint8_t Rs485_TxQueueFree(void)
+{
+    uint32_t primask = RS485_EnterCritical();
+    uint8_t free_slots = (rs485_tx_count < RS485_TX_QUEUE_DEPTH)
+                             ? (uint8_t)(RS485_TX_QUEUE_DEPTH - rs485_tx_count)
+                             : 0U;
+    RS485_ExitCritical(primask);
+    return free_slots;
+}
+
+void RS485_OnTxCpltISR(void)
+{
+    uint32_t primask = RS485_EnterCritical();
+    if (rs485_tx_count > 0U) {
+        rs485_tx_tail = (uint8_t)((rs485_tx_tail + 1U) % RS485_TX_QUEUE_DEPTH);
+        rs485_tx_count--;
+    }
+    RS485_StartNextTxFromISR();
+    RS485_ExitCritical(primask);
+}
+
+/* Constructs an RS-485 wire frame:
+ * [SOF(1)][ACK(1)][Dirty(4 BE)][TS(4 BE)][PktHdr(1)][Payload(N)][CRC16(2 LE)]
+ */
+int RS485_BuildFrame(const SerialFrame_t *frame,
+                     uint8_t *out_buf,
+                     uint16_t max_len,
+                     uint16_t *out_len)
+{
+    if (frame == NULL || out_buf == NULL || out_len == NULL) {
+        return RS485_ERR_NULL;
+    }
+
+    if (frame->payload_len > 0U && frame->payload == NULL) {
+        return RS485_ERR_NULL;
+    }
+
+    uint16_t total_len = (uint16_t)(RS485_HEADER_LEN + frame->payload_len + RS485_CRC_LEN);
+    if (total_len > max_len) {
+        return RS485_ERR_LEN;
+    }
+
+    uint16_t idx = 0U;
+
+    /* 0. SOF byte (0x00) */
+    out_buf[idx++] = RS485_SOF_BYTE;
+
+    /* 1. ACK flag */
+    out_buf[idx++] = frame->ack;
+
+    /* 2. Dirty mask (big-endian, MSB = signal 0) */
+    out_buf[idx++] = (uint8_t)((frame->dirty_mask >> 24) & 0xFFU);
+    out_buf[idx++] = (uint8_t)((frame->dirty_mask >> 16) & 0xFFU);
+    out_buf[idx++] = (uint8_t)((frame->dirty_mask >> 8)  & 0xFFU);
+    out_buf[idx++] = (uint8_t)( frame->dirty_mask        & 0xFFU);
+
+    /* 3. Timestamp in ms (big-endian) */
+    out_buf[idx++] = (uint8_t)((frame->timestamp_ms >> 24) & 0xFFU);
+    out_buf[idx++] = (uint8_t)((frame->timestamp_ms >> 16) & 0xFFU);
+    out_buf[idx++] = (uint8_t)((frame->timestamp_ms >> 8)  & 0xFFU);
+    out_buf[idx++] = (uint8_t)( frame->timestamp_ms        & 0xFFU);
+
+    /* 4. Payload header */
+    out_buf[idx++] = frame->payload_header;
+
+    /* 5. Payload bytes */
+    if (frame->payload_len > 0U) {
+        memcpy(&out_buf[idx], frame->payload, frame->payload_len);
+        idx = (uint16_t)(idx + frame->payload_len);
+    }
+
+    /* 6. Trailing CRC-16/CCITT (little-endian, matches RS485_Send / RS485_VerifyCRC docs) */
+    uint16_t crc = RS485_CalcCRC16(out_buf, idx);
+    out_buf[idx++] = (uint8_t)( crc       & 0xFFU); /* LSB first */
+    out_buf[idx++] = (uint8_t)((crc >> 8) & 0xFFU); /* MSB second */
+
+    *out_len = idx;
+    return RS485_OK;
+}

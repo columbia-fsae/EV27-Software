@@ -7,6 +7,8 @@
 
 #define MAX_CAN_TX_ENTRIES     64U
 #define MAX_SERIAL_TX_ENTRIES  32U
+#define MAX_RADIO_TX_ENTRIES  16U
+#define MAX_RS485_TX_ENTRIES  16U
 
 /* CAN Signal Definition for receiving */
 typedef struct {
@@ -41,6 +43,7 @@ typedef struct {
     uint8_t                  send_on_change;  /* 1 = wake/send immediately when dirty */
     const SerialSignalDef_t *signals;         /* Ordered signal list for this header */
     uint8_t                  signal_count;    /* Number of entries (0..32) */
+    uint8_t                  contains_send_on_change;
 } SerialHeaderDef_t;
 
 /**

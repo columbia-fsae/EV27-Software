@@ -64,7 +64,6 @@ int Serial_UnpackPayload(uint8_t bus, const SerialFrame_t *frame) {
 int Serial_PackPayload(uint8_t bus,
                        const SerialSignalDef_t *signals,
                        uint8_t signal_count,
-                       uint8_t force_all,
                        uint8_t *out_payload,
                        uint16_t max_len,
                        uint32_t *out_dirty_mask,
@@ -96,7 +95,7 @@ int Serial_PackPayload(uint8_t bus,
         uint8_t is_dirty = Blackboard_CheckAndClearDirty(signals[i].msg_id, bb_bus_flag);
 
         /* Add data to payload */
-        if (force_all || is_dirty) {
+        if (is_dirty) {
             if ((uint16_t)(offset + signals[i].len) > max_len) {
                 return SERIAL_ERR_LEN;
             }
@@ -115,7 +114,7 @@ int Serial_PackPayload(uint8_t bus,
     *out_dirty_mask  = dirty_mask;
     *out_payload_len = offset;
 
-    if (dirty_mask == 0U && !force_all) {
+    if (dirty_mask == 0U) {
         return SERIAL_ERR_NO_DIRTY;
     }
 

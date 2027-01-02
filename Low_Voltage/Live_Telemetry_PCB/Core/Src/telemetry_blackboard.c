@@ -251,3 +251,33 @@ uint8_t Blackboard_CheckAndClearDirty(uint16_t msg_id, uint8_t bus_flag) {
 
     return is_dirty;
 }
+
+uint8_t Blackboard_AnyDirty(const uint16_t *msg_ids,
+                            uint8_t count,
+                            uint8_t bus_flag)
+{
+    if (msg_ids == NULL || count == 0U || bb_mutex == NULL) {
+        return 0U;
+    }
+
+    BbBitmask_t *target = NULL;
+    switch (bus_flag) {
+        case BB_BUS_CAN:   target = &dirty_can;   break;
+        case BB_BUS_RS485: target = &dirty_rs485; break;
+        case BB_BUS_RADIO: target = &dirty_radio; break;
+        default:           return 0U;
+    }
+
+    uint8_t found = 0U;
+
+    osMutexAcquire(bb_mutex, osWaitForever);
+    for (uint8_t i = 0U; i < count; i++) {
+        if (BB_MaskGet(target, msg_ids[i])) {
+            found = 1U;
+            break;
+        }
+    }
+    osMutexRelease(bb_mutex);
+
+    return found;
+}

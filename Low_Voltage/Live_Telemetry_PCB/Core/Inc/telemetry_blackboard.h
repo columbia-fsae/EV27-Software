@@ -30,6 +30,11 @@
 #define BB_EVT_CAN_URGENT    (1U << 0)
 #define BB_EVT_RS485_URGENT  (1U << 1)
 #define BB_EVT_RADIO_URGENT  (1U << 2)
+#define BB_EVT_RS485_ACK     (1U << 3) 
+#define BB_EVT_RADIO_ACK     (1U << 4) 
+#define BB_EVT_RS485_TX_ACK     (1U << 5)
+#define BB_EVT_RADIO_TX_ACK     (1U << 6)
+
 
 /* Generic byte-array bitmask (supports up to BB_MAX_MSGS) */
 typedef struct {
@@ -92,3 +97,9 @@ int Blackboard_PopDirtyMask(uint8_t bus_flag, BbBitmask_t *out_mask);
 osEventFlagsId_t Blackboard_GetEventFlags(void);
 
 uint8_t Blackboard_CheckAndClearDirty(uint16_t msg_id, uint8_t bus_flag);
+
+/* Returns 1 if ANY of the given msg_ids have their dirty bit set for bus_flag.
+ * Non-destructive; acquires bb_mutex only once. */
+uint8_t Blackboard_AnyDirty(const uint16_t *msg_ids,
+                            uint8_t count,
+                            uint8_t bus_flag);

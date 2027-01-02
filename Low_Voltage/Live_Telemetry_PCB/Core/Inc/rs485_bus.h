@@ -20,6 +20,35 @@
 #define RS485_SOF_BYTE       0x00U
 
 #define RS485_HEADER_LEN     11U  /* SOF(1) + ACK(1) + Dirty(4) + TS(4) + PktHdr(1) */
+#define MAX_PENDING_RS485_ACKS  8U
+#define RS485_TX_QUEUE_DEPTH  8U
+#define RS485_ACK_QUEUE_DEPTH   16U
+#define RS485_TX_ACK_DEPTH      8U
+
+#define RS485_MAX_FRAME_LEN 250U
+
+typedef struct {
+    uint8_t  data[RS485_MAX_FRAME_LEN];
+    uint16_t len;
+} Rs485TxSlot_t;
+
+typedef struct {
+    uint8_t  payload_header;
+    uint32_t timestamp_ms;
+} Rs485AckEvent_t;
+
+typedef struct {
+    uint8_t  in_use;
+    uint8_t  payload_header;
+    uint8_t  retries_left;
+    uint8_t  max_retries;      /* Stored so we don't have to re-lookup def */
+    uint32_t timestamp_ms;
+    uint32_t ack_timeout_ms;
+    uint32_t ack_deadline_ms;
+    uint32_t dirty_mask;
+    uint16_t payload_len;
+    uint8_t  payload[RS485_MAX_PAYLOAD_LEN];
+} Rs485AckSlot_t;
 
 // Starts ReceiveToIdle DMA on USART1 (RS-485) using buffer 0 of the ping-pong pair.
 // Returns 0 (RS485_OK) on success, or a positive RS485_ERR_* code on failure.
@@ -48,4 +77,13 @@ uint32_t RS485_GetRxDropCount(void);
 
 // Parses RS485 Frame (crc already removed) into fields
 int RS485_ParseFrame(const uint8_t *raw_buf, uint16_t raw_len, SerialFrame_t *out);
+
+void RS485_OnTxCpltISR(void);
+
+uint8_t Rs485_TxQueueFree(void);
+
+int RS485_BuildFrame(const SerialFrame_t *frame,
+                     uint8_t *out_buf,
+                     uint16_t max_len,
+                     uint16_t *out_len);
 

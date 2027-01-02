@@ -49,7 +49,6 @@ int Serial_UnpackPayload(uint8_t bus, const SerialFrame_t *frame);
 int Serial_PackPayload(uint8_t bus,
                        const SerialSignalDef_t *signals,
                        uint8_t signal_count,
-                       uint8_t force_all,
                        uint8_t *out_payload,
                        uint16_t max_len,
                        uint32_t *out_dirty_mask,
